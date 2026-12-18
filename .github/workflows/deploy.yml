@@ -39,7 +39,7 @@ jobs:
         run: |
           cp -n .env.example .env || true
           php artisan key:generate --force
-          php artisan test tests/Feature/WeflexfyPaymentTest.php tests/Feature/AdminCourseBookingTest.php
+          php artisan test tests/Feature/WeflexfyPaymentTest.php tests/Feature/AdminCourseBookingTest.php tests/Feature/PromoCodeFixedPriceTest.php
           rm -f .env
 
       - name: Build production frontend assets

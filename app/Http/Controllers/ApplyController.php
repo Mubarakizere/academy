@@ -46,19 +46,19 @@ class ApplyController extends Controller
             ], 422);
         }
 
-        $discountPercent = (float) $promoCode->discount_percent;
-        $discountAmount = (int) round(($originalPrice * $discountPercent) / 100);
-        $finalPrice = max(0, $originalPrice - $discountAmount);
+        $pricing = $promoCode->calculatePricing($originalPrice);
 
         return response()->json([
             'valid' => true,
             'code' => $promoCode->code,
-            'discount_percent' => $discountPercent,
-            'discount_amount' => $discountAmount,
-            'original_price' => $originalPrice,
-            'final_price' => $finalPrice,
+            'discount_type' => $pricing['discount_type'],
+            'discount_percent' => $pricing['discount_percent'],
+            'fixed_price' => $pricing['fixed_price'],
+            'discount_amount' => $pricing['discount_amount'],
+            'original_price' => $pricing['original_price'],
+            'final_price' => $pricing['final_price'],
             'currency' => $currency,
-            'message' => "{$discountPercent}% Promo Discount Applied!",
+            'message' => $promoCode->appliedMessage($pricing, $currency),
         ]);
     }
 
@@ -93,13 +93,15 @@ class ApplyController extends Controller
             $promoCodeObj = PromoCode::where('code', $codeStr)->first();
 
             if ($promoCodeObj && $promoCodeObj->isValid()) {
-                $discountPercent = (float) $promoCodeObj->discount_percent;
-                $discountAmount = (int) round(($originalPrice * $discountPercent) / 100);
-                $finalPrice = max(0, $originalPrice - $discountAmount);
+                $pricing = $promoCodeObj->calculatePricing($originalPrice);
+                $discountAmount = $pricing['discount_amount'];
+                $finalPrice = $pricing['final_price'];
 
                 $influencerId = $promoCodeObj->influencer_id;
                 $commissionPercent = (float) $promoCodeObj->commission_percent;
-                $commissionAmount = (int) round(($finalPrice * $commissionPercent) / 100);
+                $commissionAmount = $influencerId
+                    ? (int) round(($finalPrice * $commissionPercent) / 100)
+                    : 0;
 
                 // Increment usage counter
                 $promoCodeObj->increment('times_used');

@@ -4,7 +4,7 @@
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
             <h1 class="text-2xl font-extrabold text-slate-900 font-heading">Promo Codes & Influencer Partners</h1>
-            <p class="text-xs text-slate-500 font-medium">Create promo codes, set discount rates, and assign influencer commission percentages.</p>
+            <p class="text-xs text-slate-500 font-medium">Create percentage discount or fixed tuition price promo codes, and assign influencer commission rates.</p>
         </div>
         <button wire:click="openCreateModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-5 py-3 rounded-xl text-xs uppercase tracking-wider shadow-md transition-all">
             + Create New Promo Code
@@ -26,7 +26,7 @@
                     <tr>
                         <th class="p-4">Promo Code</th>
                         <th class="p-4">Assigned Influencer</th>
-                        <th class="p-4">Student Discount %</th>
+                        <th class="p-4">Promo Type / Pricing</th>
                         <th class="p-4">Influencer Comm %</th>
                         <th class="p-4">Total Uses</th>
                         <th class="p-4">Status</th>
@@ -47,8 +47,22 @@
                                 <span class="text-slate-400 italic">Unassigned (Global Code)</span>
                             @endif
                         </td>
-                        <td class="p-4 font-extrabold text-emerald-700 text-sm">
-                            {{ number_format($promo->discount_percent, 1) }}%
+                        <td class="p-4">
+                            @if($promo->isFixedPrice())
+                                <span class="inline-block bg-sky-100 text-sky-800 border border-sky-200 font-extrabold px-2 py-0.5 rounded text-[10px] uppercase mb-1">
+                                    Fixed Price
+                                </span>
+                                <span class="block font-extrabold text-slate-900 text-sm">
+                                    {{ number_format($promo->fixed_price) }} RWF
+                                </span>
+                            @else
+                                <span class="inline-block bg-amber-100 text-amber-800 border border-amber-200 font-extrabold px-2 py-0.5 rounded text-[10px] uppercase mb-1">
+                                    Percentage
+                                </span>
+                                <span class="block font-extrabold text-emerald-700 text-sm">
+                                    {{ rtrim(rtrim(number_format($promo->discount_percent, 2), '0'), '.') }}% OFF
+                                </span>
+                            @endif
                         </td>
                         <td class="p-4 font-extrabold text-amber-600 text-sm">
                             {{ number_format($promo->commission_percent, 1) }}%
@@ -94,7 +108,7 @@
     {{-- MODAL FORM --}}
     @if($showModal)
     <div class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-6 shadow-2xl border border-slate-200">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-6 shadow-2xl border border-slate-200">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 class="text-lg font-bold text-slate-900 font-heading">
                     {{ $editingId ? 'Edit Promo Code' : 'Create New Promo Code' }}
@@ -105,9 +119,57 @@
             <form wire:submit.prevent="save" class="space-y-4 text-xs">
                 <div>
                     <label class="block font-bold text-slate-800 mb-1 uppercase">Promo Code String *</label>
-                    <input type="text" wire:model="code" placeholder="e.g. DIVA2026 / KEZA10"
+                    <input type="text" wire:model="code" placeholder="e.g. DIVA2026 / VIP200K"
                         class="w-full rounded-xl border-slate-300 p-3 font-mono font-extrabold uppercase focus:ring-amber-400 focus:border-amber-400">
                     @error('code') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-800 mb-1.5 uppercase">Promo Code Type *</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="cursor-pointer rounded-xl border p-3 flex items-start gap-2.5 transition-all {{ $discount_type === 'percent' ? 'border-amber-400 bg-amber-50/60 ring-1 ring-amber-400' : 'border-slate-200 bg-slate-50 hover:border-slate-300' }}">
+                            <input type="radio" wire:model.live="discount_type" value="percent" class="mt-0.5 text-amber-500 focus:ring-amber-400">
+                            <div>
+                                <span class="block font-extrabold text-slate-900">Percentage Discount</span>
+                                <span class="block text-[11px] text-slate-500 mt-0.5">Deduct a % off course price</span>
+                            </div>
+                        </label>
+
+                        <label class="cursor-pointer rounded-xl border p-3 flex items-start gap-2.5 transition-all {{ $discount_type === 'fixed_price' ? 'border-sky-400 bg-sky-50/60 ring-1 ring-sky-400' : 'border-slate-200 bg-slate-50 hover:border-slate-300' }}">
+                            <input type="radio" wire:model.live="discount_type" value="fixed_price" class="mt-0.5 text-sky-600 focus:ring-sky-400">
+                            <div>
+                                <span class="block font-extrabold text-slate-900">Fixed Tuition Price</span>
+                                <span class="block text-[11px] text-slate-500 mt-0.5">Set exact payable RWF price</span>
+                            </div>
+                        </label>
+                    </div>
+                    @error('discount_type') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    @if($discount_type === 'fixed_price')
+                        <div>
+                            <label class="block font-bold text-slate-800 mb-1 uppercase">Set Student Price (RWF) *</label>
+                            <input type="number" min="0" step="1" wire:model="fixed_price" placeholder="e.g. 200000"
+                                class="w-full rounded-xl border-slate-300 p-3 font-bold focus:ring-sky-400 focus:border-sky-400">
+                            <span class="text-[10px] text-slate-500 block mt-1">Students using this code will pay this exact RWF amount (use 0 for free).</span>
+                            @error('fixed_price') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
+                        </div>
+                    @else
+                        <div>
+                            <label class="block font-bold text-slate-800 mb-1 uppercase">Student Discount % *</label>
+                            <input type="number" step="0.5" min="0" max="100" wire:model="discount_percent" placeholder="10.0"
+                                class="w-full rounded-xl border-slate-300 p-3 font-bold focus:ring-amber-400 focus:border-amber-400">
+                            @error('discount_percent') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
+                        </div>
+                    @endif
+
+                    <div>
+                        <label class="block font-bold text-slate-800 mb-1 uppercase">Influencer Comm % *</label>
+                        <input type="number" step="0.5" min="0" max="100" wire:model="commission_percent" placeholder="10.0"
+                            class="w-full rounded-xl border-slate-300 p-3 font-bold focus:ring-amber-400 focus:border-amber-400">
+                        @error('commission_percent') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
+                    </div>
                 </div>
 
                 <div>
@@ -118,25 +180,14 @@
                             <option value="{{ $user->id }}">{{ $user->name }} ({{ $user->email }})</option>
                         @endforeach
                     </select>
-                </div>
-
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <label class="block font-bold text-slate-800 mb-1 uppercase">Student Discount % *</label>
-                        <input type="number" step="0.5" wire:model="discount_percent" placeholder="10.0"
-                            class="w-full rounded-xl border-slate-300 p-3 font-bold focus:ring-amber-400 focus:border-amber-400">
-                    </div>
-                    <div>
-                        <label class="block font-bold text-slate-800 mb-1 uppercase">Influencer Comm % *</label>
-                        <input type="number" step="0.5" wire:model="commission_percent" placeholder="10.0"
-                            class="w-full rounded-xl border-slate-300 p-3 font-bold focus:ring-amber-400 focus:border-amber-400">
-                    </div>
+                    @error('influencer_id') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
                 </div>
 
                 <div>
                     <label class="block font-bold text-slate-800 mb-1 uppercase">Usage Limit (Optional)</label>
-                    <input type="number" wire:model="usage_limit" placeholder="Leave empty for unlimited"
+                    <input type="number" min="1" wire:model="usage_limit" placeholder="Leave empty for unlimited"
                         class="w-full rounded-xl border-slate-300 p-3 focus:ring-amber-400 focus:border-amber-400">
+                    @error('usage_limit') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
                 </div>
 
                 <div class="flex items-center gap-2 pt-1">

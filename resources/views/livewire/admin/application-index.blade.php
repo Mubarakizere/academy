@@ -102,6 +102,11 @@
                                 <span class="bg-amber-100 text-amber-900 font-mono font-extrabold px-2 py-0.5 rounded text-[11px]">
                                     {{ $app->promoCode->code }}
                                 </span>
+                                @if($app->promoCode->isFixedPrice())
+                                    <span class="text-[10px] font-bold text-sky-700 block">
+                                        Fixed Price: {{ number_format($app->promoCode->fixed_price) }} {{ $app->currency }}
+                                    </span>
+                                @endif
                                 @if($app->influencer)
                                     <span class="text-slate-700 font-bold block text-[11px]">{{ $app->influencer->name }}</span>
                                     <span class="text-emerald-700 font-extrabold block text-[11px]">

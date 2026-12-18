@@ -298,12 +298,22 @@
                             <div>
                                 <div class="flex items-center gap-2">
                                     <span class="font-black text-sm text-slate-900 tracking-wider">{{ $code->code }}</span>
-                                    <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">
-                                        {{ rtrim(rtrim(number_format($code->discount_percent, 2), '0'), '.') }}% OFF
-                                    </span>
+                                    @if($code->isFixedPrice())
+                                        <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-extrabold">
+                                            {{ number_format($code->fixed_price) }} RWF
+                                        </span>
+                                    @else
+                                        <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                                            {{ rtrim(rtrim(number_format($code->discount_percent, 2), '0'), '.') }}% OFF
+                                        </span>
+                                    @endif
                                 </div>
                                 <p class="text-[10px] text-slate-500 mt-0.5">
-                                    Influencer 10% commission model
+                                    @if($code->isFixedPrice())
+                                        Fixed price promo{{ $code->influencer_id ? ' · ' . rtrim(rtrim(number_format($code->commission_percent, 2), '0'), '.') . '% comm' : '' }}
+                                    @else
+                                        {{ $code->influencer_id ? 'Influencer ' . rtrim(rtrim(number_format($code->commission_percent, 2), '0'), '.') . '% commission model' : 'Global percentage discount' }}
+                                    @endif
                                 </p>
                             </div>
                             <div class="text-right">

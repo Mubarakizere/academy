@@ -47,9 +47,12 @@
         experience: 'Beginner',
         notes: '',
         promoCode: '',
+        appliedPromoCode: '',
         promoApplied: false,
         promoLoading: false,
         promoMessage: '',
+        discountType: 'percent',
+        fixedPrice: null,
         discountAmount: 0,
         finalPrice: 0,
         originalPrice: 0,
@@ -158,6 +161,8 @@
             if (!this.promoApplied) {
                 this.finalPrice = this.originalPrice;
                 this.discountAmount = 0;
+                this.discountType = 'percent';
+                this.fixedPrice = null;
             } else {
                 this.validatePromo();
             }
@@ -166,7 +171,10 @@
         async validatePromo() {
             if (!this.promoCode) {
                 this.promoApplied = false;
+                this.appliedPromoCode = '';
                 this.promoMessage = '';
+                this.discountType = 'percent';
+                this.fixedPrice = null;
                 this.updatePricing();
                 return;
             }
@@ -188,6 +196,9 @@
                 const data = await res.json();
                 if (res.ok && data.valid) {
                     this.promoApplied = true;
+                    this.appliedPromoCode = data.code || this.promoCode.trim().toUpperCase();
+                    this.discountType = data.discount_type || 'percent';
+                    this.fixedPrice = data.fixed_price ?? null;
                     this.discountAmount = data.discount_amount;
                     this.finalPrice = data.final_price;
                     this.originalPrice = data.original_price;
@@ -195,6 +206,9 @@
                     this.promoMessage = data.message;
                 } else {
                     this.promoApplied = false;
+                    this.appliedPromoCode = '';
+                    this.discountType = 'percent';
+                    this.fixedPrice = null;
                     this.discountAmount = 0;
                     this.finalPrice = this.originalPrice;
                     this.promoMessage = data.message || 'Invalid promo code';
@@ -229,7 +243,7 @@
                         schedule: this.schedule,
                         experience: this.experience,
                         notes: this.notes,
-                        promo_code: this.promoApplied ? this.promoCode : ''
+                        promo_code: this.promoApplied ? this.appliedPromoCode : ''
                     })
                 });
                 const data = await res.json();
@@ -675,13 +689,14 @@
                         {{-- PROMO CODE BOX --}}
                         <div class="bg-amber-50/50 p-3.5 rounded-xl border border-amber-200/80 space-y-2">
                             <label class="block font-bold text-slate-900 uppercase tracking-wider flex items-center justify-between">
-                                <span>Have an Influencer Promo Code?</span>
-                                <span class="text-[10px] bg-yellow-400 text-slate-950 font-extrabold px-2 py-0.5 rounded-full">Discount Available</span>
+                                <span>Have a Promo Code?</span>
+                                <span class="text-[10px] bg-yellow-400 text-slate-950 font-extrabold px-2 py-0.5 rounded-full">Special Pricing Available</span>
                             </label>
 
                             <div class="flex gap-2">
                                 <input type="text" x-model="promoCode" placeholder="Enter Code (e.g. DIVA2026 / KEZA10)"
                                     @keyup.enter="validatePromo()"
+                                    @input="if (promoApplied && promoCode.trim().toUpperCase() !== appliedPromoCode) { promoApplied = false; appliedPromoCode = ''; promoMessage = ''; updatePricing(); }"
                                     class="flex-1 rounded-xl border-slate-300 p-2.5 text-xs uppercase tracking-wider font-extrabold focus:ring-amber-400 focus:border-amber-400 bg-white">
                                 <button type="button" @click="validatePromo()" :disabled="promoLoading"
                                     class="bg-slate-950 hover:bg-slate-900 text-white font-extrabold px-4 py-2.5 rounded-xl transition-all text-xs uppercase tracking-wider">
@@ -712,9 +727,14 @@
                                     <span class="font-bold text-slate-200" x-text="Number(originalPrice).toLocaleString() + ' ' + currency"></span>
                                 </div>
 
-                                <div x-show="promoApplied" x-cloak class="flex justify-between text-emerald-400 font-semibold">
-                                    <span>Influencer Promo Discount:</span>
+                                <div x-show="promoApplied && discountAmount > 0" x-cloak class="flex justify-between text-emerald-400 font-semibold">
+                                    <span x-text="discountType === 'fixed_price' ? 'Special Promo Price Savings:' : 'Promo Discount:'"></span>
                                     <span class="font-extrabold" x-text="'- ' + Number(discountAmount).toLocaleString() + ' ' + currency"></span>
+                                </div>
+
+                                <div x-show="promoApplied && discountType === 'fixed_price'" x-cloak class="flex justify-between text-amber-300 font-semibold">
+                                    <span>Promo Set Tuition Price:</span>
+                                    <span class="font-extrabold" x-text="Number(finalPrice).toLocaleString() + ' ' + currency"></span>
                                 </div>
 
                                 <div class="flex justify-between items-center pt-3 border-t border-slate-800 text-sm sm:text-base">

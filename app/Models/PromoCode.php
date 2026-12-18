@@ -9,10 +9,15 @@ class PromoCode extends Model
 {
     use HasFactory;
 
+    public const TYPE_PERCENT = 'percent';
+    public const TYPE_FIXED_PRICE = 'fixed_price';
+
     protected $fillable = [
         'code',
         'influencer_id',
+        'discount_type',
         'discount_percent',
+        'fixed_price',
         'commission_percent',
         'usage_limit',
         'times_used',
@@ -23,6 +28,7 @@ class PromoCode extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'discount_percent' => 'float',
+        'fixed_price' => 'integer',
         'commission_percent' => 'float',
         'expires_at' => 'datetime',
     ];
@@ -37,6 +43,59 @@ class PromoCode extends Model
         return $this->hasMany(Application::class);
     }
 
+    public function isFixedPrice(): bool
+    {
+        return $this->discount_type === self::TYPE_FIXED_PRICE;
+    }
+
+    /**
+     * Calculate tuition pricing breakdown for the given base course price.
+     *
+     * @return array{original_price: int, discount_amount: int, final_price: int, discount_type: string, discount_percent: float, fixed_price: int|null}
+     */
+    public function calculatePricing(int $originalPrice): array
+    {
+        $originalPrice = max(0, $originalPrice);
+
+        if ($this->isFixedPrice() && $this->fixed_price !== null) {
+            $finalPrice = max(0, (int) $this->fixed_price);
+
+            return [
+                'original_price' => $originalPrice,
+                'discount_amount' => max(0, $originalPrice - $finalPrice),
+                'final_price' => $finalPrice,
+                'discount_type' => self::TYPE_FIXED_PRICE,
+                'discount_percent' => 0.0,
+                'fixed_price' => $finalPrice,
+            ];
+        }
+
+        $discountPercent = (float) $this->discount_percent;
+        $discountAmount = (int) round(($originalPrice * $discountPercent) / 100);
+        $finalPrice = max(0, $originalPrice - $discountAmount);
+
+        return [
+            'original_price' => $originalPrice,
+            'discount_amount' => $discountAmount,
+            'final_price' => $finalPrice,
+            'discount_type' => self::TYPE_PERCENT,
+            'discount_percent' => $discountPercent,
+            'fixed_price' => null,
+        ];
+    }
+
+    /**
+     * Build the student-facing confirmation message when this promo code is applied.
+     */
+    public function appliedMessage(array $pricing, string $currency = 'RWF'): string
+    {
+        if ($this->isFixedPrice()) {
+            return 'Special Price Promo Applied! Tuition set to ' . number_format($pricing['final_price']) . " {$currency}.";
+        }
+
+        return "{$pricing['discount_percent']}% Promo Discount Applied!";
+    }
+
     public function isValid(): bool
     {
         if (!$this->is_active) {
@@ -48,6 +107,10 @@ class PromoCode extends Model
         }
 
         if ($this->usage_limit !== null && $this->times_used >= $this->usage_limit) {
+            return false;
+        }
+
+        if ($this->isFixedPrice() && $this->fixed_price === null) {
             return false;
         }
 
