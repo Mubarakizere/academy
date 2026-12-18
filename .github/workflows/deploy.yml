@@ -81,22 +81,21 @@ jobs:
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          ssh-keyscan -T 15 -p "$PORT" -H "$SSH_HOST" > ~/.ssh/known_hosts || true
 
-          SSH_CMD="ssh -i ~/.ssh/id_deploy -p $PORT -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          SSH_CMD="ssh -i ~/.ssh/id_deploy -p $PORT -o BatchMode=yes -o ConnectTimeout=15 -o ConnectionAttempts=3 -o StrictHostKeyChecking=accept-new"
 
           RESOLVED_PATH="$($SSH_CMD "$SSH_USERNAME@$SSH_HOST" bash -s -- "$TARGET_PATH" <<'EOF'
+            set -euo pipefail
             case "$1" in
-              "~") printf '%s\n' "$HOME" ;;
-              "~/"*) printf '%s/%s\n' "$HOME" "${1#\~/}" ;;
-              *) printf '%s\n' "$1" ;;
+              "~") TARGET="$HOME" ;;
+              "~/"*) TARGET="$HOME/${1#\~/}" ;;
+              *) TARGET="$1" ;;
             esac
+            mkdir -p "$TARGET"
+            printf '%s\n' "$TARGET"
           EOF
           )"
-
-          $SSH_CMD "$SSH_USERNAME@$SSH_HOST" bash -s -- "$RESOLVED_PATH" <<'EOF'
-            mkdir -p "$1"
-          EOF
 
           rsync -rlDz --delete --no-perms --no-owner --no-group --omit-dir-times \
             -e "$SSH_CMD" \
