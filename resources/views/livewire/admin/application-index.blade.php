@@ -4,7 +4,7 @@
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
             <h1 class="text-2xl font-extrabold text-slate-900 font-heading">Intake Student Applications</h1>
-            <p class="text-xs text-slate-500 font-medium">Verify student offline tuition payments & process influencer commission payouts.</p>
+            <p class="text-xs text-slate-500 font-medium">Track online tuition payments, review manual payments, and process influencer commission payouts.</p>
         </div>
     </div>
 
@@ -24,10 +24,10 @@
 
         <div class="flex flex-wrap items-center gap-3">
             <select wire:model.live="filterLocation" class="rounded-xl border-slate-300 text-xs font-semibold bg-slate-50 p-3">
-                <option value="">All Campuses (RW & KE)</option>
+                <option value="">All Campuses (RWF)</option>
                 <option value="Kigali">Kigali Studio (RWF)</option>
-                <option value="Nairobi">Nairobi Hub (KES)</option>
-                <option value="Mombasa">Mombasa Hub (KES)</option>
+                <option value="Nairobi">Nairobi Hub (RWF)</option>
+                <option value="Mombasa">Mombasa Hub (RWF)</option>
             </select>
 
             <select wire:model.live="filterStatus" class="rounded-xl border-slate-300 text-xs font-semibold bg-slate-50 p-3">
@@ -118,7 +118,7 @@
                             @if($app->payment_status === 'pending_verification')
                                 <span class="bg-amber-100 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-full text-[10px] inline-flex items-center gap-1">
                                     <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                    <span>Pending Verification</span>
+                                    <span>{{ $app->latestPayment ? 'Pending Payment' : 'Pending Verification' }}</span>
                                 </span>
                             @elseif($app->payment_status === 'verified_paid')
                                 <span class="bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold px-2.5 py-1 rounded-full text-[10px] inline-flex items-center gap-1">
@@ -132,6 +132,15 @@
                                 <span class="bg-slate-100 text-slate-600 font-bold px-2.5 py-1 rounded-full text-[10px]">
                                     Cancelled
                                 </span>
+                            @endif
+
+                            @if($app->latestPayment)
+                                <span class="text-[10px] text-slate-500 block">
+                                    Gateway: {{ ucfirst($app->latestPayment->status) }}{{ $app->latestPayment->payment_method ? ' · ' . $app->latestPayment->payment_method : '' }}
+                                </span>
+                                @if($app->latestPayment->payment_reference)
+                                    <span class="text-[10px] text-slate-500 font-mono block">Ref: {{ $app->latestPayment->payment_reference }}</span>
+                                @endif
                             @endif
 
                             {{-- Payout status if promo code --}}

@@ -23,9 +23,9 @@ class Dashboard extends Component
     {
         // 1. Applications & Revenue Aggregation
         $totalApplications = Application::count();
-        $pendingApplications = Application::where('payment_status', 'pending')->orWhereNull('payment_status')->count();
-        $paidApplications = Application::where('payment_status', 'paid')->count();
-        $totalRevenue = Application::sum('final_price');
+        $pendingApplications = Application::whereIn('payment_status', ['pending_verification', 'pending'])->count();
+        $paidApplications = Application::where('payment_status', 'verified_paid')->count();
+        $totalRevenue = Application::where('payment_status', 'verified_paid')->sum('final_price');
         $totalCommissionPaid = Application::sum('commission_amount');
 
         // 2. Academic Metrics

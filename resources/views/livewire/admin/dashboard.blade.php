@@ -47,7 +47,7 @@
             </div>
             <div class="flex items-baseline justify-between">
                 <h3 class="text-2xl font-black text-slate-900 font-heading">
-                    ${{ number_format($totalRevenue, 0) }}
+                    {{ number_format($totalRevenue, 0) }} RWF
                 </h3>
                 <span class="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">+14.2%</span>
             </div>
@@ -97,7 +97,7 @@
                 <h3 class="text-2xl font-black text-slate-900 font-heading">
                     {{ $activePromoCodes }} Active
                 </h3>
-                <span class="text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">${{ number_format($totalCommissionPaid, 0) }} Paid</span>
+                <span class="text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">{{ number_format($totalCommissionPaid, 0) }} RWF</span>
             </div>
             <p class="text-xs text-slate-500 mt-2 flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
@@ -235,10 +235,10 @@
                                         @endif
                                     </td>
                                     <td class="py-3.5 font-black text-slate-900">
-                                        ${{ number_format($app->final_price ?? 0) }}
+                                        {{ number_format($app->final_price ?? 0) }} RWF
                                     </td>
                                     <td class="py-3.5">
-                                        @if($app->payment_status === 'paid')
+                                        @if($app->payment_status === 'verified_paid')
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Paid
                                             </span>

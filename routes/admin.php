@@ -4,6 +4,7 @@ use App\Http\Middleware\CheckBlockedUser;
 use App\Http\Middleware\RoleMiddleware;
 use App\Livewire\Admin\AnnouncementIndex;
 use App\Livewire\Admin\ClassroomIndex;
+use App\Livewire\Admin\CoursePriceIndex;
 use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\StudentIndex;
 use App\Livewire\Admin\SubjectIndex;
@@ -25,6 +26,7 @@ Route::middleware(['auth', CheckBlockedUser::class, RoleMiddleware::class . ':ad
     Route::get('/stats', StatIndex::class)->name('stats.index');
     Route::get('/reviews', ReviewIndex::class)->name('reviews.index');
     Route::get('/certificates', CertificateIndex::class)->name('certificates.index');
+    Route::get('/course-prices', CoursePriceIndex::class)->name('course-prices');
     Route::get('/teachers', TeacherIndex::class)->name('teachers.index');
     Route::get('/students', StudentIndex::class)->name('students.index');
     Route::get('/classrooms', ClassroomIndex::class)->name('classrooms.index');

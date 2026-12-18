@@ -6,6 +6,7 @@ use App\Models\Carousel;
 use App\Models\Stat;
 use App\Models\Review;
 use App\Http\Controllers\ApplyController;
+use App\Http\Controllers\WeflexfyWebhookController;
 use App\Http\Controllers\InfluencerDashboardController;
 use App\Livewire\Admin\ApplicationIndex;
 use App\Livewire\Admin\PromoCodeIndex;
@@ -30,6 +31,7 @@ Route::get('/verify', function () {
 Route::get('/apply', [ApplyController::class, 'index'])->name('apply');
 Route::post('/apply/validate-code', [ApplyController::class, 'validateCode'])->name('apply.validate-code');
 Route::post('/apply/submit', [ApplyController::class, 'submit'])->name('apply.submit');
+Route::post('/webhooks/weflexfy', WeflexfyWebhookController::class)->name('webhooks.weflexfy');
 
 // Authenticated Routes
 Route::middleware(['auth'])->group(function () {

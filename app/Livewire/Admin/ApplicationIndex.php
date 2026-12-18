@@ -35,6 +35,12 @@ class ApplicationIndex extends Component
             'verified_by' => auth()->id(),
         ]);
 
+        $application->payments()->latest()->first()?->update([
+            'status' => 'succeeded',
+            'payment_method' => 'MANUAL',
+            'paid_at' => now(),
+        ]);
+
         // Send email to influencer if applicable
         if ($application->influencer && $application->influencer->email) {
             try {
@@ -90,7 +96,7 @@ class ApplicationIndex extends Component
 
     public function render()
     {
-        $query = Application::with(['course', 'promoCode', 'influencer', 'verifier'])
+        $query = Application::with(['course', 'promoCode', 'influencer', 'verifier', 'latestPayment'])
             ->orderBy('created_at', 'desc');
 
         if ($this->search) {

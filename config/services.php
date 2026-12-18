@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'weflexfy' => [
+        'base_url' => env('WEFLEXFY_BASE_URL', 'https://api.weflexfy.com'),
+        'access_key' => env('WEFLEXFY_ACCESS_KEY'),
+        'secret_key' => env('WEFLEXFY_SECRET_KEY'),
+        'transfer_recipient' => env('WEFLEXFY_TRANSFER_RECIPIENT'),
+        'transfer_percentage' => (int) env('WEFLEXFY_TRANSFER_PERCENTAGE', 100),
+    ],
+
 ];

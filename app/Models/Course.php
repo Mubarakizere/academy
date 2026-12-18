@@ -14,8 +14,6 @@ class Course extends Model
         'slug',
         'description',
         'price_rwf',
-        'price_kes',
-        'price_usd',
         'duration',
         'is_active',
     ];
@@ -23,26 +21,16 @@ class Course extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'price_rwf' => 'integer',
-        'price_kes' => 'integer',
-        'price_usd' => 'integer',
     ];
 
     public function getPriceForLocation(string $location): int
     {
-        return match (strtolower($location)) {
-            'kigali', 'rwanda' => $this->price_rwf,
-            'nairobi', 'mombasa', 'kenya' => $this->price_kes,
-            default => $this->price_usd,
-        };
+        return $this->price_rwf;
     }
 
     public function getCurrencyForLocation(string $location): string
     {
-        return match (strtolower($location)) {
-            'kigali', 'rwanda' => 'RWF',
-            'nairobi', 'mombasa', 'kenya' => 'KES',
-            default => 'USD',
-        };
+        return 'RWF';
     }
 
     public function applications()

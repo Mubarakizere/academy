@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(CheckBlockedIp::class);
+        $middleware->validateCsrfTokens(except: ['webhooks/weflexfy']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

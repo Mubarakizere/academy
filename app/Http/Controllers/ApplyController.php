@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Course;
 use App\Models\PromoCode;
 use App\Models\Application;
+use App\Models\Payment;
 use App\Mail\NewApplicationAdminMail;
 use App\Mail\PromoCodeUsedInfluencerMail;
 use App\Mail\ApplicationConfirmationStudentMail;
+use App\Services\WeflexfyPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -25,7 +27,7 @@ class ApplyController extends Controller
         $request->validate([
             'code' => 'required|string',
             'course_id' => 'required|exists:courses,id',
-            'location' => 'required|string',
+            'location' => 'required|in:Kigali,Nairobi,Mombasa',
         ]);
 
         $course = Course::findOrFail($request->course_id);
@@ -59,16 +61,16 @@ class ApplyController extends Controller
         ]);
     }
 
-    public function submit(Request $request)
+    public function submit(Request $request, WeflexfyPaymentService $payments)
     {
         $validated = $request->validate([
             'full_name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
-            'phone_code' => 'required|string|max:10',
-            'phone' => 'required|string|max:20',
+            'phone_code' => ['required', 'string', 'max:5', 'regex:/^\+[1-9][0-9]{0,3}$/'],
+            'phone' => ['required', 'string', 'max:20', 'regex:/^(?=(?:.*\d){6,})[0-9+\-\s().]{6,20}$/'],
             'course_id' => 'required|exists:courses,id',
-            'location' => 'required|string',
-            'schedule' => 'required|string',
+            'location' => 'required|in:Kigali,Nairobi,Mombasa',
+            'schedule' => 'required|in:fulltime,evening,weekend',
             'experience' => 'nullable|string',
             'notes' => 'nullable|string',
             'promo_code' => 'nullable|string',
@@ -128,13 +130,49 @@ class ApplyController extends Controller
             'payout_status' => 'unearned',
         ]);
 
+        $iframeUrl = null;
+        $checkoutError = null;
+
+        if ($application->final_price > 0) {
+            $payment = null;
+
+            try {
+                $payment = Payment::create([
+                    'application_id' => $application->id,
+                    'provider' => 'weflexfy',
+                    'currency' => 'RWF',
+                    'amount' => $application->final_price,
+                    'status' => 'initiating',
+                ]);
+                $checkout = $payments->initiate($application, $payment);
+                $iframeUrl = $checkout['iframe_url'];
+            } catch (\Throwable $e) {
+                $payment?->update([
+                    'status' => 'failed',
+                    'failure_reason' => 'Checkout could not be initiated.',
+                ]);
+                $checkoutError = 'Online checkout could not start. Admissions will contact you to help complete payment.';
+                logger()->error('WeFlexfy checkout initiation failed.', [
+                    'application_reference' => $application->reference_no,
+                    'payment_id' => $payment?->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        } else {
+            $application->update([
+                'payment_status' => 'verified_paid',
+                'payout_status' => $application->influencer_id ? 'confirmed' : 'unearned',
+                'verified_at' => now(),
+            ]);
+        }
+
         // Send Email Notifications safely
         try {
             // Admin notification
             Mail::to(config('mail.from.address', 'admissions@divahouse.com'))->send(new NewApplicationAdminMail($application));
 
             // Student confirmation email
-            Mail::to($application->email)->send(new ApplicationConfirmationStudentMail($application));
+            Mail::to($application->email)->send(new ApplicationConfirmationStudentMail($application, $iframeUrl));
 
             // Influencer email if code was used
             if ($application->influencer && $application->influencer->email) {
@@ -156,6 +194,8 @@ class ApplyController extends Controller
             'original_price' => $application->original_price,
             'discount_amount' => $application->discount_amount,
             'final_price' => $application->final_price,
+            'iframe_url' => $iframeUrl,
+            'checkout_error' => $checkoutError,
         ]);
     }
 }

@@ -49,8 +49,6 @@
                 'name' => $c->name,
                 'slug' => $c->slug,
                 'price_rwf' => $c->price_rwf,
-                'price_kes' => $c->price_kes,
-                'price_usd' => $c->price_usd,
             ];
         })->values();
     @endphp
@@ -78,22 +76,16 @@
         submitted: false,
         submitting: false,
         resultData: null,
+        checkoutStatus: 'waiting',
+        checkoutMessage: '',
 
         get currentCourse() {
             return this.coursesData.find(c => c.id === this.selectedCourseId) || this.coursesData[0];
         },
 
         updatePricing() {
-            if (this.location === 'Kigali') {
-                this.currency = 'RWF';
-                this.originalPrice = this.currentCourse ? this.currentCourse.price_rwf : 350000;
-            } else if (this.location === 'Nairobi' || this.location === 'Mombasa') {
-                this.currency = 'KES';
-                this.originalPrice = this.currentCourse ? this.currentCourse.price_kes : 3500;
-            } else {
-                this.currency = 'USD';
-                this.originalPrice = this.currentCourse ? this.currentCourse.price_usd : 350;
-            }
+            this.currency = 'RWF';
+            this.originalPrice = this.currentCourse ? this.currentCourse.price_rwf : 350000;
             if (!this.promoApplied) {
                 this.finalPrice = this.originalPrice;
                 this.discountAmount = 0;
@@ -185,7 +177,38 @@
                 this.submitting = false;
             }
         }
-    }" x-init="updatePricing(); $watch('location', () => updatePricing()); $watch('selectedCourseId', () => updatePricing());">
+    }" x-init="
+        updatePricing();
+        $watch('location', () => updatePricing());
+        $watch('selectedCourseId', () => updatePricing());
+        window.addEventListener('message', (event) => {
+            if (!resultData?.iframe_url || event.source !== $refs.paymentFrame?.contentWindow) return;
+            let isTrustedOrigin = false;
+            try {
+                const originUrl = new URL(event.origin);
+                const iframeOrigin = new URL(resultData.iframe_url).origin;
+                isTrustedOrigin = event.origin === iframeOrigin || (
+                    originUrl.protocol === 'https:' &&
+                    (originUrl.hostname === 'weflexfy.com' || originUrl.hostname.endsWith('.weflexfy.com'))
+                );
+            } catch (e) {
+                isTrustedOrigin = false;
+            }
+            if (!isTrustedOrigin || event.data?.type !== 'PAYMENT_STATUS') return;
+            if (event.data.status === 'init') {
+                checkoutStatus = 'ready';
+            } else if (event.data.status === 'success') {
+                checkoutStatus = 'verifying';
+                checkoutMessage = 'Payment submitted. We are waiting for the provider’s secure confirmation.';
+            } else if (event.data.status === 'failed') {
+                checkoutStatus = 'failed';
+                checkoutMessage = 'The payment was not completed. You may try again in checkout or contact admissions.';
+            } else if (event.data.status === 'close') {
+                checkoutStatus = 'closed';
+                checkoutMessage = 'Checkout was closed. Your application is saved; payment is still pending.';
+            }
+        });
+    ">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
 
             {{-- SUCCESS CONFIRMATION STATE --}}
@@ -194,8 +217,7 @@
                     ✓
                 </div>
                 <div class="space-y-2">
-                    <span class="text-xs font-extrabold uppercase tracking-widest bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200">
-                        Application Registered
+                    <span class="text-xs font-extrabold uppercase tracking-widest bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200" x-text="resultData?.iframe_url ? 'Application Registered · Payment Required' : 'Application Registered'">
                     </span>
                     <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 font-heading">
                         Congratulations, <span x-text="fullName"></span>!
@@ -242,7 +264,14 @@
                     </div>
                 </div>
 
-                <div class="bg-amber-50/80 rounded-2xl p-4 border border-amber-200 text-left max-w-md mx-auto space-y-1">
+                <div x-show="resultData && Number(resultData.final_price) === 0" class="bg-emerald-50/80 rounded-2xl p-4 border border-emerald-200 text-left max-w-md mx-auto space-y-1">
+                    <p class="text-xs font-bold text-emerald-900">No Payment Due</p>
+                    <p class="text-[11px] text-emerald-800 leading-relaxed font-medium">
+                        Your tuition is fully covered and your application is confirmed. Admissions will contact you on WhatsApp (<strong x-text="phoneCode + ' ' + phone"></strong>) with intake onboarding details.
+                    </p>
+                </div>
+
+                <div x-show="resultData && !resultData.iframe_url && Number(resultData.final_price) > 0 && !resultData.checkout_error" class="bg-amber-50/80 rounded-2xl p-4 border border-amber-200 text-left max-w-md mx-auto space-y-1">
                     <p class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
                         <span>Next Step: Tuition Payment Verification</span>
@@ -250,6 +279,24 @@
                     <p class="text-[11px] text-amber-800 leading-relaxed font-medium">
                         Our admissions officer will message your WhatsApp (<strong x-text="phoneCode + ' ' + phone"></strong>) within 24 hours with studio payment numbers (MoMo / M-PESA / Bank). Once payment is received, your seat will be officially confirmed!
                     </p>
+                </div>
+
+                <div x-show="resultData?.checkout_error" class="bg-rose-50 rounded-2xl p-4 border border-rose-200 text-left max-w-2xl mx-auto">
+                    <p class="text-sm font-bold text-rose-800">Online payment is unavailable right now.</p>
+                    <p class="text-xs text-rose-700 mt-1" x-text="resultData?.checkout_error"></p>
+                </div>
+
+                <div x-show="resultData?.iframe_url" class="max-w-3xl mx-auto text-left space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div>
+                            <h3 class="font-extrabold text-slate-900">Complete your tuition payment</h3>
+                            <p class="text-xs text-slate-500">Tuition is charged in RWF. Available Mobile Money and Card options are provided by the secure checkout.</p>
+                        </div>
+                        <span class="text-sm font-black text-amber-700" x-text="Number(resultData?.final_price || 0).toLocaleString() + ' RWF'"></span>
+                    </div>
+                    <iframe x-ref="paymentFrame" :src="resultData?.iframe_url" title="Secure Weflexfy checkout" class="w-full h-[700px] rounded-2xl border border-slate-200 bg-white" allow="payment *" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                    <p x-show="checkoutMessage" x-text="checkoutMessage" class="text-sm font-semibold" :class="checkoutStatus === 'failed' ? 'text-rose-700' : 'text-slate-600'" aria-live="polite"></p>
+                    <p class="text-xs text-slate-500">Your application will be marked paid after the provider verifies it. You’ll receive an email when confirmation arrives.</p>
                 </div>
 
                 <div class="pt-4 flex flex-wrap justify-center gap-4">
@@ -318,15 +365,7 @@
                                 </div>
                                 <div class="pt-2 flex items-center justify-between border-t border-slate-100/80">
                                     <span class="text-xs font-extrabold text-slate-900">
-                                        <template x-if="location === 'Kigali'">
-                                            <span>{{ number_format($c->price_rwf) }} RWF</span>
-                                        </template>
-                                        <template x-if="location === 'Nairobi' || location === 'Mombasa'">
-                                            <span>{{ number_format($c->price_kes) }} KES</span>
-                                        </template>
-                                        <template x-if="location !== 'Kigali' && location !== 'Nairobi' && location !== 'Mombasa'">
-                                            <span>${{ number_format($c->price_usd) }} USD</span>
-                                        </template>
+                                        <span>{{ number_format($c->price_rwf) }} RWF</span>
                                     </span>
                                     <span class="text-[11px] font-bold text-amber-700">Studio Kit Included →</span>
                                 </div>
@@ -356,7 +395,7 @@
                                 class="p-4 rounded-xl border text-left transition-all space-y-1">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-bold text-amber-400 uppercase">Kenya Flagship</span>
-                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-2 py-0.5 rounded">KES</span>
+                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-2 py-0.5 rounded">RWF</span>
                                 </div>
                                 <span class="text-base font-bold font-heading block">Nairobi Hub</span>
                             </button>
@@ -366,7 +405,7 @@
                                 class="p-4 rounded-xl border text-left transition-all space-y-1">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-bold text-amber-400 uppercase">Kenya Coastal</span>
-                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-2 py-0.5 rounded">KES</span>
+                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-2 py-0.5 rounded">RWF</span>
                                 </div>
                                 <span class="text-base font-bold font-heading block">Mombasa Hub</span>
                             </button>
@@ -446,13 +485,9 @@
                         <div>
                             <label class="block font-bold text-slate-700 mb-1.5 uppercase tracking-wider">WhatsApp / Phone Number *</label>
                             <div class="flex gap-2">
-                                <select x-model="phoneCode" class="rounded-xl border-slate-300 p-3.5 text-xs font-bold bg-slate-100 text-slate-800">
-                                    <option value="+250">🇷🇼 +250 (Rwanda)</option>
-                                    <option value="+254">🇰🇪 +254 (Kenya)</option>
-                                    <option value="+255">🇹ℤ +255 (Tanzania)</option>
-                                    <option value="+256">🇺🇬 +256 (Uganda)</option>
-                                </select>
-                                <input type="tel" x-model="phone" placeholder="788 123 456" required
+                                <input type="tel" x-model="phoneCode" placeholder="+1" aria-label="Phone country calling code" pattern="\+[1-9][0-9]{0,3}" maxlength="5" required
+                                    class="w-24 rounded-xl border-slate-300 p-3.5 text-xs font-bold bg-slate-100 text-slate-800">
+                                <input type="tel" x-model="phone" placeholder="Phone number" required
                                     class="flex-1 rounded-xl border-slate-300 p-3.5 text-sm focus:ring-amber-400 focus:border-amber-400 bg-slate-50/50">
                             </div>
                         </div>
