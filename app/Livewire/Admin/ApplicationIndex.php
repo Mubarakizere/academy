@@ -5,6 +5,7 @@ namespace App\Livewire\Admin;
 use Livewire\Component;
 use Livewire\WithPagination;
 use App\Models\Application;
+use App\Mail\ApplicationPaymentConfirmedStudentMail;
 use App\Mail\CommissionVerifiedInfluencerMail;
 use Illuminate\Support\Facades\Mail;
 
@@ -40,6 +41,15 @@ class ApplicationIndex extends Component
             'payment_method' => 'MANUAL',
             'paid_at' => now(),
         ]);
+
+        // Send payment confirmed email to student
+        if ($application->email) {
+            try {
+                Mail::to($application->email)->send(new ApplicationPaymentConfirmedStudentMail($application));
+            } catch (\Exception $e) {
+                logger()->error('Failed sending student payment confirmed mail: ' . $e->getMessage());
+            }
+        }
 
         // Send email to influencer if applicable
         if ($application->influencer && $application->influencer->email) {

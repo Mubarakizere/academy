@@ -85,11 +85,14 @@ class WeflexfyPaymentTest extends TestCase
         $response->assertOk()
             ->assertJson([
                 'success' => true,
+                'email' => 'keza@example.com',
                 'currency' => 'RWF',
                 'final_price' => 350000,
+                'payment_status' => 'pending',
                 'iframe_url' => 'https://weflexfy.com/payment/1137f53c-4128-4165-bb0e-bcf3f00ca149',
                 'checkout_error' => null,
-            ]);
+            ])
+            ->assertJsonStructure(['status_url', 'retry_url']);
 
         Http::assertSent(function (HttpClientRequest $request): bool {
             $body = $request->data();
@@ -583,6 +586,126 @@ class WeflexfyPaymentTest extends TestCase
 
         $this->assertSame('succeeded', $payment->fresh()->status);
         $this->assertSame('verified_paid', $application->fresh()->payment_status);
+    }
+
+    public function test_signed_status_and_retry_endpoints_track_and_restart_payment_safely(): void
+    {
+        Mail::fake();
+
+        $course = Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-artistry',
+            'price_rwf' => 350000,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.weflexfy.com/api/v1/payment/initiate' => Http::sequence()
+                ->push([
+                    'message' => 'Payment initiated successfully',
+                    'status' => 'success',
+                    'data' => [
+                        'requestToken' => 'token-first',
+                        'amount' => '350000.00',
+                        'currency' => 'RWF',
+                        'iframeUrl' => 'https://weflexfy.com/payment/token-first',
+                        'transfers' => [],
+                    ],
+                ], 201)
+                ->push([
+                    'message' => 'Payment initiated successfully',
+                    'status' => 'success',
+                    'data' => [
+                        'requestToken' => 'token-retry',
+                        'amount' => '350000.00',
+                        'currency' => 'RWF',
+                        'iframeUrl' => 'https://weflexfy.com/payment/token-retry',
+                        'transfers' => [],
+                    ],
+                ], 201),
+        ]);
+
+        $submit = $this->postJson(route('apply.submit'), [
+            'full_name' => 'Claire Uwase',
+            'email' => 'claire@example.com',
+            'phone_code' => '+250',
+            'phone' => '0788111222',
+            'course_id' => $course->id,
+            'location' => 'Kigali',
+            'schedule' => 'fulltime',
+        ])->assertOk();
+
+        $ref = $submit->json('reference_no');
+        $statusUrl = $submit->json('status_url');
+        $retryUrl = $submit->json('retry_url');
+
+        // Unsigned requests are rejected
+        $this->getJson("/apply/status/{$ref}")->assertForbidden();
+        $this->postJson("/apply/retry/{$ref}")->assertForbidden();
+
+        // Initial status is pending
+        $this->getJson($statusUrl)->assertOk()->assertJson([
+            'payment_status' => 'pending',
+            'iframe_url' => 'https://weflexfy.com/payment/token-first',
+        ]);
+
+        // Failed webhook updates status endpoint to failed
+        $failedJwt = $this->signJwt([
+            'requestToken' => 'token-first',
+            'status' => 'FAILED',
+            'amount' => 350000,
+        ]);
+        $this->postJson('/weflexfy/webhook', [
+            'token' => $failedJwt,
+            'requestType' => 'payment',
+        ])->assertOk();
+
+        $this->getJson($statusUrl)->assertOk()->assertJson([
+            'payment_status' => 'failed',
+        ]);
+
+        // Retry creates a fresh Weflexfy session
+        $this->postJson($retryUrl)->assertOk()->assertJson([
+            'success' => true,
+            'payment_status' => 'pending',
+            'iframe_url' => 'https://weflexfy.com/payment/token-retry',
+        ]);
+
+        // Successful webhook on retry updates status endpoint to paid
+        $successJwt = $this->signJwt([
+            'paymentRef' => 'PAY-RETRY-1',
+            'requestToken' => 'token-retry',
+            'status' => 'SUCCESS',
+            'amount' => 350000,
+            'paymentMethod' => 'MOBILE_MONEY',
+        ]);
+        $this->postJson('/weflexfy/webhook', [
+            'token' => $successJwt,
+            'requestType' => 'payment',
+        ])->assertOk();
+
+        $this->getJson($statusUrl)->assertOk()->assertJson([
+            'payment_status' => 'paid',
+        ]);
+    }
+
+    public function test_apply_view_separates_payment_failed_and_congratulations_states_with_spam_notice(): void
+    {
+        Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-artistry',
+            'price_rwf' => 350000,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        $this->get('/apply')
+            ->assertOk()
+            ->assertSee("viewState === 'payment'", false)
+            ->assertSee("viewState === 'failed'", false)
+            ->assertSee("viewState === 'congratulations'", false)
+            ->assertSee('Spam / Junk folder', false);
     }
 
     private function signJwt(array $payload, ?string $secret = null): string

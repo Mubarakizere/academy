@@ -28,16 +28,19 @@ class ApplicationPaymentConfirmedStudentMail extends Mailable
     {
         $name = e($this->application->full_name);
         $reference = e($this->application->reference_no);
+        $courseName = e($this->application->course ? $this->application->course->name : 'Beauty Program');
+        $location = e($this->application->location);
         $amount = number_format($this->application->final_price) . ' RWF';
 
         return new Content(
             htmlString: "
             <div style='font-family: Arial, sans-serif; padding: 20px; color: #333;'>
-                <h2 style='color: #059669;'>Payment confirmed</h2>
-                <p>Dear {$name}, we have confirmed your tuition payment for application <strong>{$reference}</strong>.</p>
-                <p><strong>Amount:</strong> {$amount}</p>
-                <p>Your application is now marked paid. The admissions team will contact you about your course start details.</p>
-                <p style='font-size: 12px; color: #666;'>Diva House Beauty Academy</p>
+                <h2 style='color: #059669;'>Congratulations! Payment Confirmed ✓</h2>
+                <p>Dear {$name}, we have confirmed your tuition payment for <strong>{$courseName}</strong> ({$location} Studio).</p>
+                <p><strong>Reference Number:</strong> {$reference}</p>
+                <p><strong>Amount Paid:</strong> {$amount}</p>
+                <p>Your seat is officially reserved. Our admissions team will contact you shortly with your class schedule and onboarding details.</p>
+                <p style='font-size: 12px; color: #666;'>Diva House Beauty Academy - Rwanda &amp; Kenya Hubs</p>
             </div>
             ",
         );

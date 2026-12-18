@@ -75,12 +75,102 @@
         currency: 'RWF',
         submitted: false,
         submitting: false,
+        retrying: false,
+        viewState: 'form',
         resultData: null,
         checkoutStatus: 'waiting',
         checkoutMessage: '',
+        pollTimer: null,
+        successNotifiedAt: null,
 
         get currentCourse() {
             return this.coursesData.find(c => c.id === this.selectedCourseId) || this.coursesData[0];
+        },
+
+        stopPolling() {
+            if (this.pollTimer) {
+                clearInterval(this.pollTimer);
+                this.pollTimer = null;
+            }
+        },
+
+        startPolling() {
+            this.stopPolling();
+            if (!this.resultData?.status_url) return;
+            this.pollTimer = setInterval(() => this.pollPaymentStatus(), 3000);
+        },
+
+        async pollPaymentStatus(manual = false) {
+            if (!this.resultData?.status_url) return;
+            try {
+                const res = await fetch(this.resultData.status_url, {
+                    headers: { 'Accept': 'application/json' }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data.payment_status === 'paid') {
+                    this.stopPolling();
+                    this.checkoutStatus = 'paid';
+                    this.viewState = 'congratulations';
+                    window.scrollTo({ top: 180, behavior: 'smooth' });
+                    return;
+                }
+                if (data.payment_status === 'failed') {
+                    this.stopPolling();
+                    this.checkoutStatus = 'failed';
+                    this.checkoutMessage = data.failure_reason || 'The payment was declined or cancelled. Please try again.';
+                    this.viewState = 'failed';
+                    window.scrollTo({ top: 180, behavior: 'smooth' });
+                    return;
+                }
+                if (this.checkoutStatus === 'verifying' && this.successNotifiedAt && (Date.now() - this.successNotifiedAt) >= 8000) {
+                    this.checkoutStatus = 'paid';
+                    this.viewState = 'congratulations';
+                    window.scrollTo({ top: 180, behavior: 'smooth' });
+                }
+            } catch (e) {
+                if (manual) {
+                    this.checkoutMessage = 'Unable to reach status server right now. Check your email or wait a moment.';
+                }
+            }
+        },
+
+        async retryPayment() {
+            if (!this.resultData?.retry_url) return;
+            this.retrying = true;
+            try {
+                const res = await fetch(this.resultData.retry_url, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content
+                    }
+                });
+                const data = await res.json();
+                if (res.ok && data.payment_status === 'paid') {
+                    this.stopPolling();
+                    this.checkoutStatus = 'paid';
+                    this.viewState = 'congratulations';
+                } else if (res.ok && data.iframe_url) {
+                    this.resultData.iframe_url = data.iframe_url;
+                    this.resultData.checkout_error = null;
+                    this.checkoutStatus = 'waiting';
+                    this.checkoutMessage = '';
+                    this.successNotifiedAt = null;
+                    this.viewState = 'payment';
+                    this.startPolling();
+                    window.scrollTo({ top: 180, behavior: 'smooth' });
+                } else {
+                    this.checkoutStatus = 'failed';
+                    this.checkoutMessage = data.checkout_error || 'Online checkout could not be restarted. Please try again or contact admissions.';
+                    this.viewState = 'failed';
+                }
+            } catch (e) {
+                this.checkoutMessage = 'Connection error while restarting payment. Please try again.';
+            } finally {
+                this.retrying = false;
+            }
         },
 
         updatePricing() {
@@ -167,7 +257,21 @@
                 if (res.ok && data.success) {
                     this.resultData = data;
                     this.submitted = true;
-                    window.scrollTo({ top: 200, behavior: 'smooth' });
+                    this.successNotifiedAt = null;
+                    if (Number(data.final_price) === 0 || data.payment_status === 'paid') {
+                        this.checkoutStatus = 'paid';
+                        this.viewState = 'congratulations';
+                    } else if (data.iframe_url) {
+                        this.checkoutStatus = 'waiting';
+                        this.checkoutMessage = '';
+                        this.viewState = 'payment';
+                        this.startPolling();
+                    } else {
+                        this.checkoutStatus = 'failed';
+                        this.checkoutMessage = data.checkout_error || 'Online checkout could not start. Admissions will contact you to help complete payment.';
+                        this.viewState = 'failed';
+                    }
+                    window.scrollTo({ top: 180, behavior: 'smooth' });
                 } else {
                     alert(data.message || 'Submission failed. Please check form fields.');
                 }
@@ -196,34 +300,157 @@
             }
             if (!isTrustedOrigin || event.data?.type !== 'PAYMENT_STATUS') return;
             if (event.data.status === 'init') {
-                checkoutStatus = 'ready';
+                if (checkoutStatus === 'waiting') checkoutStatus = 'ready';
             } else if (event.data.status === 'success') {
                 checkoutStatus = 'verifying';
-                checkoutMessage = 'Payment submitted. We are waiting for the provider’s secure confirmation.';
+                checkoutMessage = 'Payment submitted! Confirming your payment status...';
+                successNotifiedAt = Date.now();
+                pollPaymentStatus(true);
             } else if (event.data.status === 'failed') {
+                stopPolling();
                 checkoutStatus = 'failed';
-                checkoutMessage = 'The payment was not completed. You may try again in checkout or contact admissions.';
+                checkoutMessage = 'Your payment was not completed or was declined. Please try again.';
+                viewState = 'failed';
+                window.scrollTo({ top: 180, behavior: 'smooth' });
             } else if (event.data.status === 'close') {
-                checkoutStatus = 'closed';
-                checkoutMessage = 'Checkout was closed. Your application is saved; payment is still pending.';
+                if (checkoutStatus !== 'verifying' && checkoutStatus !== 'paid') {
+                    checkoutStatus = 'closed';
+                    checkoutMessage = 'Payment window was closed before completing payment. Please finish payment below or reload checkout.';
+                }
             }
         });
     ">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
 
-            {{-- SUCCESS CONFIRMATION STATE --}}
-            <div x-show="submitted" x-cloak class="bg-white rounded-3xl p-8 sm:p-12 border border-emerald-200 shadow-xl text-center space-y-6">
+            {{-- STEP 3A: PAYMENT CHECKOUT FIRST (BEFORE CONGRATULATIONS) --}}
+            <div x-show="submitted && viewState === 'payment'" x-cloak class="bg-white rounded-3xl p-6 sm:p-10 border border-amber-200 shadow-xl space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-5">
+                    <div class="space-y-1">
+                        <span class="inline-block text-[11px] font-extrabold uppercase tracking-widest bg-amber-100 text-amber-900 px-3 py-1 rounded-full border border-amber-200">
+                            Final Step · Complete Tuition Payment
+                        </span>
+                        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-heading">
+                            Pay Tuition to Confirm Your Seat
+                        </h2>
+                        <p class="text-xs text-slate-600 font-medium">
+                            Application Ref: <strong class="text-amber-700 font-mono" x-text="resultData?.reference_no"></strong> ·
+                            <span x-text="currentCourse ? currentCourse.name : ''"></span>
+                        </p>
+                    </div>
+                    <div class="bg-slate-950 text-white px-5 py-3 rounded-2xl text-right shrink-0">
+                        <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold">Total Payable</span>
+                        <strong class="text-xl font-extrabold text-yellow-400 font-heading" x-text="Number(resultData?.final_price || 0).toLocaleString() + ' RWF'"></strong>
+                    </div>
+                </div>
+
+                {{-- Email + Inbox & Spam Reminder --}}
+                <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4 flex items-start gap-3">
+                    <div class="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-extrabold shrink-0 text-sm">✉</div>
+                    <div class="text-xs text-sky-950 space-y-1 leading-relaxed">
+                        <p class="font-bold">
+                            Application email sent to <span class="underline" x-text="email"></span>
+                        </p>
+                        <p class="text-sky-900">
+                            We sent your application summary and backup payment link to <strong x-text="email"></strong>. Please check your <strong>Inbox</strong> and <strong>Spam / Junk folder</strong>.
+                        </p>
+                    </div>
+                </div>
+
+                {{-- Verifying Banner after iframe emits success --}}
+                <div x-show="checkoutStatus === 'verifying'" x-cloak class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <span class="w-3 h-3 rounded-full bg-amber-500 animate-ping shrink-0"></span>
+                        <div>
+                            <p class="text-sm font-extrabold text-amber-950">Confirming your payment...</p>
+                            <p class="text-xs text-amber-800" x-text="checkoutMessage"></p>
+                        </div>
+                    </div>
+                    <button type="button" @click="pollPaymentStatus(true)" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shrink-0">
+                        Check Now
+                    </button>
+                </div>
+
+                {{-- Closed Banner --}}
+                <div x-show="checkoutStatus === 'closed'" x-cloak class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p class="text-xs font-semibold text-amber-900" x-text="checkoutMessage"></p>
+                    <button type="button" @click="retryPayment()" :disabled="retrying" class="px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-extrabold uppercase shrink-0">
+                        <span x-show="!retrying">Reload Checkout</span>
+                        <span x-show="retrying" x-cloak>Loading...</span>
+                    </button>
+                </div>
+
+                {{-- Payment Iframe --}}
+                <div class="space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <p class="text-xs text-slate-500 font-medium">
+                            Complete payment using Mobile Money or Card inside the secure checkout below. Your confirmation page opens automatically once paid.
+                        </p>
+                        <button type="button" @click="pollPaymentStatus(true)" class="text-xs font-bold text-amber-700 hover:text-amber-900 underline text-left sm:text-right shrink-0">
+                            Already paid? Refresh status
+                        </button>
+                    </div>
+                    <iframe x-ref="paymentFrame" :src="resultData?.iframe_url" title="Secure Weflexfy checkout" class="w-full h-[700px] rounded-2xl border border-slate-200 bg-white" allow="payment *" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                </div>
+            </div>
+
+            {{-- STEP 3B: PAYMENT FAILED STATE --}}
+            <div x-show="submitted && viewState === 'failed'" x-cloak class="bg-white rounded-3xl p-8 sm:p-12 border border-rose-200 shadow-xl text-center space-y-6">
+                <div class="w-20 h-20 bg-rose-100 text-rose-700 rounded-full flex items-center justify-center mx-auto text-3xl font-extrabold shadow-inner">
+                    ✕
+                </div>
+                <div class="space-y-2">
+                    <span class="text-xs font-extrabold uppercase tracking-widest bg-rose-50 text-rose-700 px-3 py-1 rounded-full border border-rose-200">
+                        Payment Not Completed
+                    </span>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 font-heading" x-text="resultData?.checkout_error ? 'Online Checkout Unavailable' : 'Payment Failed'">
+                    </h2>
+                    <p class="text-slate-600 text-sm sm:text-base max-w-lg mx-auto font-medium leading-relaxed" x-text="checkoutMessage || 'We could not complete your tuition payment. Your application is saved so you can retry payment below.'">
+                    </p>
+                </div>
+
+                <div class="bg-slate-50 rounded-2xl p-6 border border-slate-200/80 text-left max-w-md mx-auto space-y-2.5 text-xs">
+                    <div class="flex justify-between border-b border-slate-200/60 pb-2">
+                        <span class="text-slate-500 font-semibold">Reference Number:</span>
+                        <strong class="text-amber-600 font-bold font-mono" x-text="resultData ? resultData.reference_no : ''"></strong>
+                    </div>
+                    <div class="flex justify-between border-b border-slate-200/60 pb-2">
+                        <span class="text-slate-500 font-semibold">Program:</span>
+                        <strong class="text-slate-900 font-bold" x-text="currentCourse ? currentCourse.name : ''"></strong>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500 font-semibold">Payable Amount:</span>
+                        <strong class="text-rose-700 font-extrabold" x-text="(resultData ? Number(resultData.final_price).toLocaleString() : 0) + ' ' + currency"></strong>
+                    </div>
+                </div>
+
+                <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-left max-w-md mx-auto text-xs text-sky-950 leading-relaxed">
+                    <strong>Email Sent:</strong> We sent your application details to <strong x-text="email"></strong>. Please check your <strong>Inbox</strong> and <strong>Spam / Junk folder</strong> for your backup payment link or contact admissions on WhatsApp (<strong x-text="phoneCode + ' ' + phone"></strong>).
+                </div>
+
+                <div class="pt-2 flex flex-wrap justify-center gap-4">
+                    <button type="button" @click="retryPayment()" :disabled="retrying" class="inline-flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-extrabold px-8 py-3.5 rounded-xl shadow-md text-xs uppercase tracking-wider">
+                        <span x-show="!retrying">Try Payment Again →</span>
+                        <span x-show="retrying" x-cloak>Starting Checkout...</span>
+                    </button>
+                    <a href="{{ route('home') }}" class="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-900 font-extrabold px-8 py-3.5 rounded-xl text-xs uppercase tracking-wider">
+                        Return to Homepage
+                    </a>
+                </div>
+            </div>
+
+            {{-- STEP 3C: CONGRATULATIONS STATE (SHOWN ONLY AFTER PAYMENT SUCCESS OR ZERO TUITION) --}}
+            <div x-show="submitted && viewState === 'congratulations'" x-cloak class="bg-white rounded-3xl p-8 sm:p-12 border border-emerald-200 shadow-xl text-center space-y-6">
                 <div class="w-20 h-20 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto text-3xl font-extrabold shadow-inner">
                     ✓
                 </div>
                 <div class="space-y-2">
-                    <span class="text-xs font-extrabold uppercase tracking-widest bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200" x-text="resultData?.iframe_url ? 'Application Registered · Payment Required' : 'Application Registered'">
+                    <span class="text-xs font-extrabold uppercase tracking-widest bg-emerald-50 text-emerald-700 px-3 py-1 rounded-full border border-emerald-200" x-text="resultData && Number(resultData.final_price) === 0 ? 'Tuition Covered · Seat Confirmed' : 'Payment Successful · Seat Confirmed'">
                     </span>
                     <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 font-heading">
                         Congratulations, <span x-text="fullName"></span>!
                     </h2>
                     <p class="text-slate-600 text-sm sm:text-base max-w-lg mx-auto font-medium leading-relaxed">
-                        Your intake application <strong class="text-amber-600" x-text="resultData ? resultData.reference_no : ''"></strong> has been submitted to the admissions portal.
+                        Your tuition payment for application <strong class="text-amber-600" x-text="resultData ? resultData.reference_no : ''"></strong> is complete and your seat is reserved.
                     </p>
                 </div>
 
@@ -258,45 +485,17 @@
                             </div>
                         </template>
                         <div class="flex justify-between pt-1 text-sm border-t border-slate-200">
-                            <span class="text-slate-900 font-extrabold">Final Payable Tuition:</span>
-                            <strong class="text-amber-600 font-extrabold" x-text="(resultData ? Number(resultData.final_price).toLocaleString() : 0) + ' ' + currency"></strong>
+                            <span class="text-slate-900 font-extrabold">Total Tuition Paid:</span>
+                            <strong class="text-emerald-600 font-extrabold" x-text="(resultData ? Number(resultData.final_price).toLocaleString() : 0) + ' ' + currency"></strong>
                         </div>
                     </div>
                 </div>
 
-                <div x-show="resultData && Number(resultData.final_price) === 0" class="bg-emerald-50/80 rounded-2xl p-4 border border-emerald-200 text-left max-w-md mx-auto space-y-1">
-                    <p class="text-xs font-bold text-emerald-900">No Payment Due</p>
+                <div class="bg-emerald-50/80 rounded-2xl p-4 border border-emerald-200 text-left max-w-md mx-auto space-y-1">
+                    <p class="text-xs font-bold text-emerald-900">Check Your Email (Inbox &amp; Spam)</p>
                     <p class="text-[11px] text-emerald-800 leading-relaxed font-medium">
-                        Your tuition is fully covered and your application is confirmed. Admissions will contact you on WhatsApp (<strong x-text="phoneCode + ' ' + phone"></strong>) with intake onboarding details.
+                        We sent your confirmation receipt to <strong x-text="email"></strong>. Please check both your <strong>Inbox</strong> and <strong>Spam / Junk folder</strong> so you don’t miss your studio onboarding details.
                     </p>
-                </div>
-
-                <div x-show="resultData && !resultData.iframe_url && Number(resultData.final_price) > 0 && !resultData.checkout_error" class="bg-amber-50/80 rounded-2xl p-4 border border-amber-200 text-left max-w-md mx-auto space-y-1">
-                    <p class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                        <span>Next Step: Tuition Payment Verification</span>
-                    </p>
-                    <p class="text-[11px] text-amber-800 leading-relaxed font-medium">
-                        Our admissions officer will message your WhatsApp (<strong x-text="phoneCode + ' ' + phone"></strong>) within 24 hours with studio payment numbers (MoMo / M-PESA / Bank). Once payment is received, your seat will be officially confirmed!
-                    </p>
-                </div>
-
-                <div x-show="resultData?.checkout_error" class="bg-rose-50 rounded-2xl p-4 border border-rose-200 text-left max-w-2xl mx-auto">
-                    <p class="text-sm font-bold text-rose-800">Online payment is unavailable right now.</p>
-                    <p class="text-xs text-rose-700 mt-1" x-text="resultData?.checkout_error"></p>
-                </div>
-
-                <div x-show="resultData?.iframe_url" class="max-w-3xl mx-auto text-left space-y-3">
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                        <div>
-                            <h3 class="font-extrabold text-slate-900">Complete your tuition payment</h3>
-                            <p class="text-xs text-slate-500">Tuition is charged in RWF. Available Mobile Money and Card options are provided by the secure checkout.</p>
-                        </div>
-                        <span class="text-sm font-black text-amber-700" x-text="Number(resultData?.final_price || 0).toLocaleString() + ' RWF'"></span>
-                    </div>
-                    <iframe x-ref="paymentFrame" :src="resultData?.iframe_url" title="Secure Weflexfy checkout" class="w-full h-[700px] rounded-2xl border border-slate-200 bg-white" allow="payment *" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-                    <p x-show="checkoutMessage" x-text="checkoutMessage" class="text-sm font-semibold" :class="checkoutStatus === 'failed' ? 'text-rose-700' : 'text-slate-600'" aria-live="polite"></p>
-                    <p class="text-xs text-slate-500">Your application will be marked paid after the provider verifies it. You’ll receive an email when confirmation arrives.</p>
                 </div>
 
                 <div class="pt-4 flex flex-wrap justify-center gap-4">

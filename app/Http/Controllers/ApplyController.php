@@ -12,6 +12,7 @@ use App\Mail\ApplicationConfirmationStudentMail;
 use App\Services\WeflexfyPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
 class ApplyController extends Controller
@@ -166,27 +167,35 @@ class ApplyController extends Controller
             ]);
         }
 
-        // Send Email Notifications safely
-        try {
-            // Admin notification
-            Mail::to(config('mail.from.address', 'admissions@divahouse.com'))->send(new NewApplicationAdminMail($application));
+        // Send Email Notifications safely (isolated so one failure never skips the student email)
+        $this->sendMailSafely(
+            fn () => Mail::to($application->email)->send(new ApplicationConfirmationStudentMail($application, $iframeUrl)),
+            'student confirmation',
+            $refNo
+        );
 
-            // Student confirmation email
-            Mail::to($application->email)->send(new ApplicationConfirmationStudentMail($application, $iframeUrl));
+        $this->sendMailSafely(
+            fn () => Mail::to(config('mail.from.address', 'admissions@divahouse.com'))->send(new NewApplicationAdminMail($application)),
+            'admin notification',
+            $refNo
+        );
 
-            // Influencer email if code was used
-            if ($application->influencer && $application->influencer->email) {
-                Mail::to($application->influencer->email)->send(new PromoCodeUsedInfluencerMail($application));
-            }
-        } catch (\Exception $e) {
-            // Log error silently if mail transport is not yet configured
-            logger()->error('Mail sending failed for application ' . $refNo . ': ' . $e->getMessage());
+        if ($application->influencer && $application->influencer->email) {
+            $this->sendMailSafely(
+                fn () => Mail::to($application->influencer->email)->send(new PromoCodeUsedInfluencerMail($application)),
+                'influencer referral',
+                $refNo
+            );
         }
+
+        $statusUrl = URL::temporarySignedRoute('apply.status', now()->addHours(24), ['reference' => $application->reference_no], absolute: false);
+        $retryUrl = URL::temporarySignedRoute('apply.retry', now()->addHours(24), ['reference' => $application->reference_no], absolute: false);
 
         return response()->json([
             'success' => true,
             'reference_no' => $application->reference_no,
             'full_name' => $application->full_name,
+            'email' => $application->email,
             'course_name' => $course->name,
             'location' => $application->location,
             'schedule' => $application->schedule,
@@ -194,8 +203,101 @@ class ApplyController extends Controller
             'original_price' => $application->original_price,
             'discount_amount' => $application->discount_amount,
             'final_price' => $application->final_price,
+            'payment_status' => $application->payment_status === 'verified_paid' ? 'paid' : 'pending',
+            'iframe_url' => $iframeUrl,
+            'checkout_error' => $checkoutError,
+            'status_url' => $statusUrl,
+            'retry_url' => $retryUrl,
+        ]);
+    }
+
+    public function status(Request $request, string $reference)
+    {
+        if (!$request->hasValidSignature(false)) {
+            abort(403);
+        }
+
+        $application = Application::where('reference_no', $reference)
+            ->with('latestPayment')
+            ->firstOrFail();
+
+        $latestPayment = $application->latestPayment;
+
+        if ($application->payment_status === 'verified_paid') {
+            $state = 'paid';
+        } elseif ($latestPayment?->status === 'failed') {
+            $state = 'failed';
+        } else {
+            $state = 'pending';
+        }
+
+        return response()->json([
+            'reference_no' => $application->reference_no,
+            'payment_status' => $state,
+            'iframe_url' => $latestPayment?->iframe_url,
+            'payment_method' => $latestPayment?->payment_method,
+            'failure_reason' => $latestPayment?->failure_reason,
+        ]);
+    }
+
+    public function retryPayment(Request $request, string $reference, WeflexfyPaymentService $payments)
+    {
+        if (!$request->hasValidSignature(false)) {
+            abort(403);
+        }
+
+        $application = Application::where('reference_no', $reference)->firstOrFail();
+
+        if ($application->payment_status === 'verified_paid' || $application->final_price <= 0) {
+            return response()->json([
+                'success' => true,
+                'payment_status' => 'paid',
+                'iframe_url' => null,
+                'checkout_error' => null,
+            ]);
+        }
+
+        $payment = null;
+        $iframeUrl = null;
+        $checkoutError = null;
+
+        try {
+            $payment = Payment::create([
+                'application_id' => $application->id,
+                'provider' => 'weflexfy',
+                'currency' => 'RWF',
+                'amount' => $application->final_price,
+                'status' => 'initiating',
+            ]);
+            $checkout = $payments->initiate($application, $payment);
+            $iframeUrl = $checkout['iframe_url'];
+        } catch (\Throwable $e) {
+            $payment?->update([
+                'status' => 'failed',
+                'failure_reason' => 'Checkout could not be initiated.',
+            ]);
+            $checkoutError = 'Online checkout could not start. Admissions will contact you to help complete payment.';
+            logger()->error('WeFlexfy checkout retry failed.', [
+                'application_reference' => $application->reference_no,
+                'payment_id' => $payment?->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return response()->json([
+            'success' => $iframeUrl !== null,
+            'payment_status' => $iframeUrl ? 'pending' : 'failed',
             'iframe_url' => $iframeUrl,
             'checkout_error' => $checkoutError,
         ]);
+    }
+
+    private function sendMailSafely(callable $callback, string $label, string $referenceNo): void
+    {
+        try {
+            $callback();
+        } catch (\Throwable $e) {
+            logger()->error("Mail sending failed ({$label}) for application {$referenceNo}: " . $e->getMessage());
+        }
     }
 }
