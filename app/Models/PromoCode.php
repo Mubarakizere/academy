@@ -43,9 +43,40 @@ class PromoCode extends Model
         return $this->hasMany(Application::class);
     }
 
+    public function coursePrices()
+    {
+        return $this->hasMany(PromoCodeCoursePrice::class);
+    }
+
     public function isFixedPrice(): bool
     {
         return $this->discount_type === self::TYPE_FIXED_PRICE;
+    }
+
+    /**
+     * Resolve the fixed RWF price configured for a specific course (service), if any.
+     */
+    public function getFixedPriceForCourse(?int $courseId): ?int
+    {
+        if (!$this->isFixedPrice()) {
+            return null;
+        }
+
+        $coursePrices = $this->relationLoaded('coursePrices')
+            ? $this->coursePrices
+            : $this->coursePrices()->get();
+
+        if ($coursePrices->isNotEmpty()) {
+            if ($courseId === null) {
+                return null;
+            }
+
+            $match = $coursePrices->firstWhere('course_id', $courseId);
+
+            return $match !== null ? (int) $match->price_rwf : null;
+        }
+
+        return $this->fixed_price !== null ? (int) $this->fixed_price : null;
     }
 
     /**
@@ -53,12 +84,24 @@ class PromoCode extends Model
      *
      * @return array{original_price: int, discount_amount: int, final_price: int, discount_type: string, discount_percent: float, fixed_price: int|null}
      */
-    public function calculatePricing(int $originalPrice): array
+    public function calculatePricing(int $originalPrice, ?int $courseId = null): array
     {
         $originalPrice = max(0, $originalPrice);
 
-        if ($this->isFixedPrice() && $this->fixed_price !== null) {
-            $finalPrice = max(0, (int) $this->fixed_price);
+        if ($this->isFixedPrice()) {
+            $setPrice = $this->getFixedPriceForCourse($courseId);
+            if ($setPrice === null) {
+                return [
+                    'original_price' => $originalPrice,
+                    'discount_amount' => 0,
+                    'final_price' => $originalPrice,
+                    'discount_type' => self::TYPE_FIXED_PRICE,
+                    'discount_percent' => 0.0,
+                    'fixed_price' => null,
+                ];
+            }
+
+            $finalPrice = max(0, $setPrice);
 
             return [
                 'original_price' => $originalPrice,
@@ -110,8 +153,27 @@ class PromoCode extends Model
             return false;
         }
 
-        if ($this->isFixedPrice() && $this->fixed_price === null) {
+        if ($this->isFixedPrice()) {
+            $hasCoursePrices = $this->relationLoaded('coursePrices')
+                ? $this->coursePrices->isNotEmpty()
+                : $this->coursePrices()->exists();
+
+            if (!$hasCoursePrices && $this->fixed_price === null) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function isValidForCourse(?int $courseId): bool
+    {
+        if (!$this->isValid()) {
             return false;
+        }
+
+        if ($this->isFixedPrice()) {
+            return $this->getFixedPriceForCourse($courseId) !== null;
         }
 
         return true;

@@ -104,7 +104,7 @@
                                 </span>
                                 @if($app->promoCode->isFixedPrice())
                                     <span class="text-[10px] font-bold text-sky-700 block">
-                                        Fixed Price: {{ number_format($app->promoCode->fixed_price) }} {{ $app->currency }}
+                                        Fixed Price: {{ number_format($app->final_price) }} {{ $app->currency }}
                                     </span>
                                 @endif
                                 @if($app->influencer)

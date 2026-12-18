@@ -300,7 +300,7 @@
                                     <span class="font-black text-sm text-slate-900 tracking-wider">{{ $code->code }}</span>
                                     @if($code->isFixedPrice())
                                         <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-extrabold">
-                                            {{ number_format($code->fixed_price) }} RWF
+                                            Fixed Prices
                                         </span>
                                     @else
                                         <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">
@@ -310,7 +310,13 @@
                                 </div>
                                 <p class="text-[10px] text-slate-500 mt-0.5">
                                     @if($code->isFixedPrice())
-                                        Fixed price promo{{ $code->influencer_id ? ' · ' . rtrim(rtrim(number_format($code->commission_percent, 2), '0'), '.') . '% comm' : '' }}
+                                        @if($code->coursePrices->isNotEmpty())
+                                            {{ $code->coursePrices->map(fn ($cp) => ($cp->course?->name ?? 'Service') . ': ' . number_format($cp->price_rwf) . ' RWF')->implode(' · ') }}
+                                        @elseif($code->fixed_price !== null)
+                                            Direct promo · {{ number_format($code->fixed_price) }} RWF
+                                        @else
+                                            Direct promo · Custom service prices
+                                        @endif
                                     @else
                                         {{ $code->influencer_id ? 'Influencer ' . rtrim(rtrim(number_format($code->commission_percent, 2), '0'), '.') . '% commission model' : 'Global percentage discount' }}
                                     @endif

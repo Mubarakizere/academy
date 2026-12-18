@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\Course;
 use App\Models\PromoCode;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -16,10 +18,10 @@ class PromoCodeIndex extends Component
     public $influencer_id = null;
     public string $discount_type = PromoCode::TYPE_PERCENT;
     public $discount_percent = 10.0;
-    public $fixed_price = null;
     public $commission_percent = 10.0;
     public $usage_limit = null;
     public bool $is_active = true;
+    public array $coursePrices = [];
 
     public ?int $editingId = null;
     public bool $showModal = false;
@@ -28,9 +30,10 @@ class PromoCodeIndex extends Component
         'code' => 'promo code',
         'discount_type' => 'promo type',
         'discount_percent' => 'student discount percentage',
-        'fixed_price' => 'fixed student price',
         'commission_percent' => 'influencer commission percentage',
         'usage_limit' => 'usage limit',
+        'coursePrices' => 'service prices',
+        'coursePrices.*' => 'service price',
     ];
 
     protected function rules(): array
@@ -44,11 +47,12 @@ class PromoCodeIndex extends Component
                 'max:50',
                 Rule::unique('promo_codes', 'code')->ignore($this->editingId),
             ],
-            'influencer_id' => 'nullable|exists:users,id',
+            'influencer_id' => $isFixedPrice ? 'nullable' : 'nullable|exists:users,id',
             'discount_type' => ['required', Rule::in([PromoCode::TYPE_PERCENT, PromoCode::TYPE_FIXED_PRICE])],
             'discount_percent' => $isFixedPrice ? 'nullable|numeric|min:0|max:100' : 'required|numeric|min:0|max:100',
-            'fixed_price' => $isFixedPrice ? 'required|integer|min:0|max:999999999' : 'nullable|integer|min:0|max:999999999',
-            'commission_percent' => 'required|numeric|min:0|max:100',
+            'commission_percent' => $isFixedPrice ? 'nullable|numeric|min:0|max:100' : 'required|numeric|min:0|max:100',
+            'coursePrices' => $isFixedPrice ? 'required|array' : 'nullable|array',
+            'coursePrices.*' => $isFixedPrice ? 'nullable|integer|min:0|max:999999999' : 'nullable',
             'usage_limit' => 'nullable|integer|min:1',
             'is_active' => 'boolean',
         ];
@@ -56,32 +60,47 @@ class PromoCodeIndex extends Component
 
     public function updatedDiscountType(string $value): void
     {
-        $this->resetValidation(['discount_percent', 'fixed_price']);
+        $this->resetValidation(['discount_percent', 'commission_percent', 'influencer_id', 'coursePrices', 'coursePrices.*']);
 
-        if ($value === PromoCode::TYPE_PERCENT && ($this->discount_percent === null || $this->discount_percent === '' || (float) $this->discount_percent === 0.0)) {
+        if ($value === PromoCode::TYPE_FIXED_PRICE) {
+            $this->influencer_id = null;
+            $this->commission_percent = 0.0;
+            $this->discount_percent = 0.0;
+            if (empty($this->coursePrices)) {
+                $this->initCoursePrices();
+            }
+            return;
+        }
+
+        if ($this->discount_percent === null || $this->discount_percent === '' || (float) $this->discount_percent === 0.0) {
             $this->discount_percent = 10.0;
+        }
+
+        if ($this->commission_percent === null || $this->commission_percent === '' || (float) $this->commission_percent === 0.0) {
+            $this->commission_percent = 10.0;
         }
     }
 
     public function openCreateModal()
     {
         $this->resetForm();
+        $this->initCoursePrices();
         $this->showModal = true;
     }
 
     public function openEditModal(int $id)
     {
         $this->resetValidation();
-        $promo = PromoCode::findOrFail($id);
+        $promo = PromoCode::with('coursePrices')->findOrFail($id);
         $this->editingId = $promo->id;
         $this->code = $promo->code;
-        $this->influencer_id = $promo->influencer_id;
         $this->discount_type = $promo->isFixedPrice() ? PromoCode::TYPE_FIXED_PRICE : PromoCode::TYPE_PERCENT;
+        $this->influencer_id = $promo->isFixedPrice() ? null : $promo->influencer_id;
         $this->discount_percent = (float) $promo->discount_percent;
-        $this->fixed_price = $promo->fixed_price;
-        $this->commission_percent = (float) $promo->commission_percent;
+        $this->commission_percent = $promo->isFixedPrice() ? 0.0 : (float) $promo->commission_percent;
         $this->usage_limit = $promo->usage_limit;
         $this->is_active = $promo->is_active;
+        $this->initCoursePrices($promo);
 
         $this->showModal = true;
     }
@@ -92,6 +111,28 @@ class PromoCodeIndex extends Component
         $this->resetForm();
     }
 
+    private function initCoursePrices(?PromoCode $promo = null): void
+    {
+        $courses = Course::orderBy('id')->get();
+        $existing = $promo ? $promo->coursePrices->keyBy('course_id') : collect();
+        $legacyFixedPrice = ($promo && $promo->isFixedPrice() && $promo->coursePrices->isEmpty())
+            ? $promo->fixed_price
+            : null;
+
+        $prices = [];
+        foreach ($courses as $course) {
+            if ($existing->has($course->id)) {
+                $prices[$course->id] = (string) $existing->get($course->id)->price_rwf;
+            } elseif ($legacyFixedPrice !== null) {
+                $prices[$course->id] = (string) $legacyFixedPrice;
+            } else {
+                $prices[$course->id] = '';
+            }
+        }
+
+        $this->coursePrices = $prices;
+    }
+
     private function resetForm(): void
     {
         $this->resetValidation();
@@ -100,10 +141,10 @@ class PromoCodeIndex extends Component
             'influencer_id',
             'discount_type',
             'discount_percent',
-            'fixed_price',
             'commission_percent',
             'usage_limit',
             'is_active',
+            'coursePrices',
             'editingId',
         ]);
         $this->discount_type = PromoCode::TYPE_PERCENT;
@@ -117,34 +158,70 @@ class PromoCodeIndex extends Component
         $this->code = strtoupper(trim($this->code));
         $this->influencer_id = ($this->influencer_id === '' || $this->influencer_id === null) ? null : $this->influencer_id;
         $this->discount_percent = $this->discount_percent === '' ? null : $this->discount_percent;
-        $this->fixed_price = $this->fixed_price === '' ? null : $this->fixed_price;
         $this->commission_percent = $this->commission_percent === '' ? null : $this->commission_percent;
         $this->usage_limit = $this->usage_limit === '' ? null : $this->usage_limit;
+
+        $validCourseIds = Course::orderBy('id')->pluck('id')->all();
+        $normalizedCoursePrices = [];
+        foreach ($validCourseIds as $courseId) {
+            $raw = $this->coursePrices[$courseId] ?? null;
+            if (is_string($raw)) {
+                $raw = trim($raw);
+            }
+            $normalizedCoursePrices[$courseId] = ($raw === '' || $raw === null) ? null : $raw;
+        }
+        $this->coursePrices = $normalizedCoursePrices;
 
         $validated = $this->validate();
 
         $isFixedPrice = $validated['discount_type'] === PromoCode::TYPE_FIXED_PRICE;
+        $configuredPrices = collect();
+
+        if ($isFixedPrice) {
+            $configuredPrices = collect($validated['coursePrices'] ?? [])
+                ->filter(fn ($price) => $price !== null && $price !== '')
+                ->map(fn ($price) => (int) $price);
+
+            if ($configuredPrices->isEmpty()) {
+                $this->addError('coursePrices', 'Please set a promo price for at least one service.');
+                return;
+            }
+        }
+
         $codeUpper = $validated['code'];
 
         $attributes = [
             'code' => $codeUpper,
-            'influencer_id' => $validated['influencer_id'] !== null ? (int) $validated['influencer_id'] : null,
+            'influencer_id' => $isFixedPrice ? null : ($validated['influencer_id'] !== null ? (int) $validated['influencer_id'] : null),
             'discount_type' => $validated['discount_type'],
             'discount_percent' => $isFixedPrice ? 0.0 : (float) $validated['discount_percent'],
-            'fixed_price' => $isFixedPrice ? (int) $validated['fixed_price'] : null,
-            'commission_percent' => (float) $validated['commission_percent'],
+            'fixed_price' => null,
+            'commission_percent' => $isFixedPrice ? 0.0 : (float) $validated['commission_percent'],
             'usage_limit' => $validated['usage_limit'] !== null ? (int) $validated['usage_limit'] : null,
             'is_active' => (bool) $validated['is_active'],
         ];
 
-        if ($this->editingId) {
-            $promo = PromoCode::findOrFail($this->editingId);
-            $promo->update($attributes);
-            session()->flash('success', "Promo Code {$codeUpper} updated successfully.");
-        } else {
-            PromoCode::create($attributes);
-            session()->flash('success', "Promo Code {$codeUpper} created successfully.");
-        }
+        DB::transaction(function () use ($attributes, $isFixedPrice, $configuredPrices, $codeUpper): void {
+            if ($this->editingId) {
+                $promo = PromoCode::findOrFail($this->editingId);
+                $promo->update($attributes);
+                session()->flash('success', "Promo Code {$codeUpper} updated successfully.");
+            } else {
+                $promo = PromoCode::create($attributes);
+                session()->flash('success', "Promo Code {$codeUpper} created successfully.");
+            }
+
+            $promo->coursePrices()->delete();
+
+            if ($isFixedPrice) {
+                foreach ($configuredPrices as $courseId => $priceRwf) {
+                    $promo->coursePrices()->create([
+                        'course_id' => (int) $courseId,
+                        'price_rwf' => (int) $priceRwf,
+                    ]);
+                }
+            }
+        });
 
         $this->closeModal();
     }
@@ -158,13 +235,14 @@ class PromoCodeIndex extends Component
 
     public function render()
     {
-        $promoCodes = PromoCode::with(['influencer', 'applications'])
+        $promoCodes = PromoCode::with(['influencer', 'applications', 'coursePrices.course'])
             ->orderBy('created_at', 'desc')
             ->paginate(15);
 
         $influencers = User::orderBy('name')->get();
+        $courses = Course::orderBy('id')->get();
 
-        return view('livewire.admin.promo-code-index', compact('promoCodes', 'influencers'))
+        return view('livewire.admin.promo-code-index', compact('promoCodes', 'influencers', 'courses'))
             ->layout('layouts.admin', ['header' => 'Promo Codes & Influencer Commissions']);
     }
 }

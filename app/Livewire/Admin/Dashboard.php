@@ -43,7 +43,8 @@ class Dashboard extends Component
             ->get();
 
         // 4. Top Performing Promo Codes
-        $topPromoCodes = PromoCode::withCount('applications')
+        $topPromoCodes = PromoCode::with('coursePrices.course')
+            ->withCount('applications')
             ->orderBy('applications_count', 'desc')
             ->take(4)
             ->get();

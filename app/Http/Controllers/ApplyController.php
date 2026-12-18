@@ -37,7 +37,7 @@ class ApplyController extends Controller
         $currency = $course->getCurrencyForLocation($location);
 
         $codeStr = strtoupper(trim($request->code));
-        $promoCode = PromoCode::where('code', $codeStr)->first();
+        $promoCode = PromoCode::with('coursePrices')->where('code', $codeStr)->first();
 
         if (!$promoCode || !$promoCode->isValid()) {
             return response()->json([
@@ -46,7 +46,14 @@ class ApplyController extends Controller
             ], 422);
         }
 
-        $pricing = $promoCode->calculatePricing($originalPrice);
+        if (!$promoCode->isValidForCourse($course->id)) {
+            return response()->json([
+                'valid' => false,
+                'message' => 'This promo code does not apply to the selected program.',
+            ], 422);
+        }
+
+        $pricing = $promoCode->calculatePricing($originalPrice, $course->id);
 
         return response()->json([
             'valid' => true,
@@ -90,15 +97,16 @@ class ApplyController extends Controller
 
         if (!empty($validated['promo_code'])) {
             $codeStr = strtoupper(trim($validated['promo_code']));
-            $promoCodeObj = PromoCode::where('code', $codeStr)->first();
+            $candidatePromo = PromoCode::with('coursePrices')->where('code', $codeStr)->first();
 
-            if ($promoCodeObj && $promoCodeObj->isValid()) {
-                $pricing = $promoCodeObj->calculatePricing($originalPrice);
+            if ($candidatePromo && $candidatePromo->isValidForCourse($course->id)) {
+                $promoCodeObj = $candidatePromo;
+                $pricing = $promoCodeObj->calculatePricing($originalPrice, $course->id);
                 $discountAmount = $pricing['discount_amount'];
                 $finalPrice = $pricing['final_price'];
 
-                $influencerId = $promoCodeObj->influencer_id;
-                $commissionPercent = (float) $promoCodeObj->commission_percent;
+                $influencerId = $promoCodeObj->isFixedPrice() ? null : $promoCodeObj->influencer_id;
+                $commissionPercent = $promoCodeObj->isFixedPrice() ? 0.0 : (float) $promoCodeObj->commission_percent;
                 $commissionAmount = $influencerId
                     ? (int) round(($finalPrice * $commissionPercent) / 100)
                     : 0;

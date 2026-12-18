@@ -214,11 +214,6 @@
                                         <span class="bg-slate-950 text-yellow-300 px-4 py-1 rounded-2xl font-mono text-3xl sm:text-4xl inline-block shadow-inner">
                                             {{ $promoCodes->first()->code }}
                                         </span>
-                                        @if($promoCodes->first()->isFixedPrice())
-                                            <span class="block sm:inline-block mt-2 sm:mt-0 sm:ml-2 bg-slate-950/15 text-slate-950 px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider align-middle">
-                                                Set Price: {{ number_format($promoCodes->first()->fixed_price) }} RWF
-                                            </span>
-                                        @endif
                                     @else
                                         <span>NO CODE ASSIGNED</span>
                                     @endif

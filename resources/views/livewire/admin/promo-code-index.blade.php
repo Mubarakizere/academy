@@ -4,7 +4,7 @@
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
             <h1 class="text-2xl font-extrabold text-slate-900 font-heading">Promo Codes & Influencer Partners</h1>
-            <p class="text-xs text-slate-500 font-medium">Create percentage discount or fixed tuition price promo codes, and assign influencer commission rates.</p>
+            <p class="text-xs text-slate-500 font-medium">Create influencer percentage discount codes or non-influencer fixed service-price promo codes.</p>
         </div>
         <button wire:click="openCreateModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-5 py-3 rounded-xl text-xs uppercase tracking-wider shadow-md transition-all">
             + Create New Promo Code
@@ -40,7 +40,9 @@
                             {{ $promo->code }}
                         </td>
                         <td class="p-4">
-                            @if($promo->influencer)
+                            @if($promo->isFixedPrice())
+                                <span class="text-slate-400 italic">Not Applicable (Direct Promo)</span>
+                            @elseif($promo->influencer)
                                 <span class="font-bold text-slate-900 block">{{ $promo->influencer->name }}</span>
                                 <span class="text-slate-500 text-[11px] block">{{ $promo->influencer->email }}</span>
                             @else
@@ -49,12 +51,21 @@
                         </td>
                         <td class="p-4">
                             @if($promo->isFixedPrice())
-                                <span class="inline-block bg-sky-100 text-sky-800 border border-sky-200 font-extrabold px-2 py-0.5 rounded text-[10px] uppercase mb-1">
-                                    Fixed Price
+                                <span class="inline-block bg-sky-100 text-sky-800 border border-sky-200 font-extrabold px-2 py-0.5 rounded text-[10px] uppercase mb-1.5">
+                                    Fixed Service Prices
                                 </span>
-                                <span class="block font-extrabold text-slate-900 text-sm">
-                                    {{ number_format($promo->fixed_price) }} RWF
-                                </span>
+                                @forelse($promo->coursePrices as $cp)
+                                    <div class="text-[11px] text-slate-800 leading-snug">
+                                        <span class="font-semibold">{{ $cp->course?->name ?? 'Service #' . $cp->course_id }}:</span>
+                                        <strong class="font-extrabold text-slate-950">{{ number_format($cp->price_rwf) }} RWF</strong>
+                                    </div>
+                                @empty
+                                    @if($promo->fixed_price !== null)
+                                        <span class="block font-extrabold text-slate-900 text-sm">
+                                            {{ number_format($promo->fixed_price) }} RWF
+                                        </span>
+                                    @endif
+                                @endforelse
                             @else
                                 <span class="inline-block bg-amber-100 text-amber-800 border border-amber-200 font-extrabold px-2 py-0.5 rounded text-[10px] uppercase mb-1">
                                     Percentage
@@ -65,7 +76,11 @@
                             @endif
                         </td>
                         <td class="p-4 font-extrabold text-amber-600 text-sm">
-                            {{ number_format($promo->commission_percent, 1) }}%
+                            @if($promo->isFixedPrice())
+                                <span class="text-slate-400 font-semibold">—</span>
+                            @else
+                                {{ number_format($promo->commission_percent, 1) }}%
+                            @endif
                         </td>
                         <td class="p-4 font-bold text-slate-800">
                             {{ $promo->times_used }} {{ $promo->usage_limit ? '/ ' . $promo->usage_limit : '' }}
@@ -108,7 +123,7 @@
     {{-- MODAL FORM --}}
     @if($showModal)
     <div class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-6 shadow-2xl border border-slate-200">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full max-h-[90vh] overflow-y-auto space-y-6 shadow-2xl border border-slate-200">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 class="text-lg font-bold text-slate-900 font-heading">
                     {{ $editingId ? 'Edit Promo Code' : 'Create New Promo Code' }}
@@ -119,7 +134,7 @@
             <form wire:submit.prevent="save" class="space-y-4 text-xs">
                 <div>
                     <label class="block font-bold text-slate-800 mb-1 uppercase">Promo Code String *</label>
-                    <input type="text" wire:model="code" placeholder="e.g. DIVA2026 / VIP200K"
+                    <input type="text" wire:model="code" placeholder="e.g. DIVA2026 / SPECIAL2026"
                         class="w-full rounded-xl border-slate-300 p-3 font-mono font-extrabold uppercase focus:ring-amber-400 focus:border-amber-400">
                     @error('code') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
                 </div>
@@ -131,57 +146,92 @@
                             <input type="radio" wire:model.live="discount_type" value="percent" class="mt-0.5 text-amber-500 focus:ring-amber-400">
                             <div>
                                 <span class="block font-extrabold text-slate-900">Percentage Discount</span>
-                                <span class="block text-[11px] text-slate-500 mt-0.5">Deduct a % off course price</span>
+                                <span class="block text-[11px] text-slate-500 mt-0.5">Influencer / % discount code</span>
                             </div>
                         </label>
 
                         <label class="cursor-pointer rounded-xl border p-3 flex items-start gap-2.5 transition-all {{ $discount_type === 'fixed_price' ? 'border-sky-400 bg-sky-50/60 ring-1 ring-sky-400' : 'border-slate-200 bg-slate-50 hover:border-slate-300' }}">
                             <input type="radio" wire:model.live="discount_type" value="fixed_price" class="mt-0.5 text-sky-600 focus:ring-sky-400">
                             <div>
-                                <span class="block font-extrabold text-slate-900">Fixed Tuition Price</span>
-                                <span class="block text-[11px] text-slate-500 mt-0.5">Set exact payable RWF price</span>
+                                <span class="block font-extrabold text-slate-900">Fixed Price per Service</span>
+                                <span class="block text-[11px] text-slate-500 mt-0.5">Set price per service (no influencer)</span>
                             </div>
                         </label>
                     </div>
                     @error('discount_type') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    @if($discount_type === 'fixed_price')
-                        <div>
-                            <label class="block font-bold text-slate-800 mb-1 uppercase">Set Student Price (RWF) *</label>
-                            <input type="number" min="0" step="1" wire:model="fixed_price" placeholder="e.g. 200000"
-                                class="w-full rounded-xl border-slate-300 p-3 font-bold focus:ring-sky-400 focus:border-sky-400">
-                            <span class="text-[10px] text-slate-500 block mt-1">Students using this code will pay this exact RWF amount (use 0 for free).</span>
-                            @error('fixed_price') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
+                @if($discount_type === 'fixed_price')
+                    <div class="rounded-2xl border border-sky-200 bg-sky-50/60 p-4 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                            <div>
+                                <h4 class="font-extrabold text-slate-900 uppercase">Set Price for Each Service (RWF) *</h4>
+                                <p class="text-[11px] text-slate-600">Enter the price each service will have when this promo code is used (no influencer commission applies). Leave blank if a service is excluded.</p>
+                            </div>
                         </div>
-                    @else
+
+                        @error('coursePrices')
+                            <span class="text-rose-600 font-bold text-[11px] block bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg">{{ $message }}</span>
+                        @enderror
+
+                        <div class="space-y-2.5">
+                            @forelse($courses as $course)
+                                <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-2">
+                                            <span class="font-extrabold text-slate-900 text-xs">{{ $course->name }}</span>
+                                            @if(!$course->is_active)
+                                                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold uppercase">Hidden</span>
+                                            @endif
+                                        </div>
+                                        <span class="text-[11px] text-slate-500 block mt-0.5">
+                                            Regular Price: <strong class="text-slate-700">{{ number_format($course->price_rwf) }} RWF</strong>
+                                        </span>
+                                    </div>
+                                    <div class="sm:w-44 shrink-0">
+                                        <input type="number" min="0" step="1"
+                                            wire:model="coursePrices.{{ $course->id }}"
+                                            placeholder="Promo RWF (e.g. 200000)"
+                                            aria-label="Promo price for {{ $course->name }}"
+                                            class="w-full rounded-xl border-slate-300 p-2.5 font-bold text-xs focus:ring-sky-400 focus:border-sky-400">
+                                        @error('coursePrices.' . $course->id)
+                                            <span class="text-rose-600 text-[10px] block mt-1">{{ $message }}</span>
+                                        @enderror
+                                    </div>
+                                </div>
+                            @empty
+                                <p class="text-xs text-slate-500 italic">No services/courses found. Add a course under Courses &amp; Prices first.</p>
+                            @endforelse
+                        </div>
+                    </div>
+                @else
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block font-bold text-slate-800 mb-1 uppercase">Student Discount % *</label>
                             <input type="number" step="0.5" min="0" max="100" wire:model="discount_percent" placeholder="10.0"
                                 class="w-full rounded-xl border-slate-300 p-3 font-bold focus:ring-amber-400 focus:border-amber-400">
                             @error('discount_percent') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
                         </div>
-                    @endif
+
+                        <div>
+                            <label class="block font-bold text-slate-800 mb-1 uppercase">Influencer Comm % *</label>
+                            <input type="number" step="0.5" min="0" max="100" wire:model="commission_percent" placeholder="10.0"
+                                class="w-full rounded-xl border-slate-300 p-3 font-bold focus:ring-amber-400 focus:border-amber-400">
+                            @error('commission_percent') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
 
                     <div>
-                        <label class="block font-bold text-slate-800 mb-1 uppercase">Influencer Comm % *</label>
-                        <input type="number" step="0.5" min="0" max="100" wire:model="commission_percent" placeholder="10.0"
-                            class="w-full rounded-xl border-slate-300 p-3 font-bold focus:ring-amber-400 focus:border-amber-400">
-                        @error('commission_percent') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
+                        <label class="block font-bold text-slate-800 mb-1 uppercase">Assigned Influencer Partner</label>
+                        <select wire:model="influencer_id" class="w-full rounded-xl border-slate-300 p-3 bg-slate-50 font-semibold focus:ring-amber-400 focus:border-amber-400">
+                            <option value="">-- No Influencer (Global Code) --</option>
+                            @foreach($influencers as $user)
+                                <option value="{{ $user->id }}">{{ $user->name }} ({{ $user->email }})</option>
+                            @endforeach
+                        </select>
+                        @error('influencer_id') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
                     </div>
-                </div>
-
-                <div>
-                    <label class="block font-bold text-slate-800 mb-1 uppercase">Assigned Influencer Partner</label>
-                    <select wire:model="influencer_id" class="w-full rounded-xl border-slate-300 p-3 bg-slate-50 font-semibold focus:ring-amber-400 focus:border-amber-400">
-                        <option value="">-- No Influencer (Global Code) --</option>
-                        @foreach($influencers as $user)
-                            <option value="{{ $user->id }}">{{ $user->name }} ({{ $user->email }})</option>
-                        @endforeach
-                    </select>
-                    @error('influencer_id') <span class="text-rose-600 text-[11px] block mt-1">{{ $message }}</span> @enderror
-                </div>
+                @endif
 
                 <div>
                     <label class="block font-bold text-slate-800 mb-1 uppercase">Usage Limit (Optional)</label>
