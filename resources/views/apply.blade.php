@@ -25,23 +25,7 @@
     {{-- ====== NAVBAR ====== --}}
     <x-navbar />
 
-    {{-- ====== PAGE HEADER ====== --}}
-    <section class="bg-gradient-to-b from-amber-100/60 via-amber-50/30 to-slate-50 py-16 sm:py-20 border-b border-slate-200/80">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
-            <div class="inline-flex items-center gap-2 bg-yellow-400 text-slate-950 rounded-full px-4 py-1.5 font-extrabold text-xs uppercase tracking-widest shadow-sm">
-                <span class="w-2 h-2 rounded-full bg-slate-950 animate-pulse"></span>
-                <span>Applications Open · Kigali, Nairobi & Mombasa</span>
-            </div>
-            <h1 class="text-4xl sm:text-6xl font-extrabold text-slate-900 font-heading tracking-tight">
-                Apply for Upcoming Intake
-            </h1>
-            <p class="text-slate-600 text-base sm:text-lg font-medium max-w-xl mx-auto leading-relaxed">
-                Secure your practical studio seat in {{ $courses->isNotEmpty() ? $courses->pluck('name')->join(', ', ' or ') : 'our certified beauty masterclasses' }}. Complete the simple 2-step application below.
-            </p>
-        </div>
-    </section>
-
-    {{-- ====== APPLICATION FORM SECTION ====== --}}
+    {{-- ====== APPLICATION PAGE WRAPPER ====== --}}
     @php
         $coursesJson = $courses->map(function($c) {
             return [
@@ -53,7 +37,7 @@
         })->values();
     @endphp
 
-    <section class="py-16 sm:py-20 bg-slate-50/50" x-data="{
+    <div class="bg-slate-50/50" x-data="{
         step: 1,
         coursesData: {{ json_encode($coursesJson) }},
         selectedCourseId: {{ $courses->first() ? $courses->first()->id : 'null' }},
@@ -112,7 +96,7 @@
                     this.stopPolling();
                     this.checkoutStatus = 'paid';
                     this.viewState = 'congratulations';
-                    window.scrollTo({ top: 180, behavior: 'smooth' });
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                     return;
                 }
                 if (data.payment_status === 'failed') {
@@ -120,7 +104,7 @@
                     this.checkoutStatus = 'failed';
                     this.checkoutMessage = data.failure_reason || 'The payment was declined or cancelled. Please try again.';
                     this.viewState = 'failed';
-                    window.scrollTo({ top: 180, behavior: 'smooth' });
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                     return;
                 }
                 if (manual && data.payment_status === 'pending') {
@@ -158,7 +142,7 @@
                     this.successNotifiedAt = null;
                     this.viewState = 'payment';
                     this.startPolling();
-                    window.scrollTo({ top: 180, behavior: 'smooth' });
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                 } else {
                     this.checkoutStatus = 'failed';
                     this.checkoutMessage = data.checkout_error || 'Online checkout could not be restarted. Please try again or contact admissions.';
@@ -269,7 +253,7 @@
                         this.checkoutMessage = data.checkout_error || 'Online checkout could not start. Admissions will contact you to help complete payment.';
                         this.viewState = 'failed';
                     }
-                    window.scrollTo({ top: 180, behavior: 'smooth' });
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                 } else {
                     alert(data.message || 'Submission failed. Please check form fields.');
                 }
@@ -309,86 +293,51 @@
                 checkoutStatus = 'failed';
                 checkoutMessage = 'Your payment was not completed or was declined. Please try again.';
                 viewState = 'failed';
-                window.scrollTo({ top: 180, behavior: 'smooth' });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
             } else if (event.data.status === 'close') {
                 if (checkoutStatus !== 'verifying' && checkoutStatus !== 'paid') {
+                    pollPaymentStatus();
                     checkoutStatus = 'closed';
-                    checkoutMessage = 'Payment window was closed before completing payment. Please finish payment below or reload checkout.';
+                    checkoutMessage = 'Payment window was closed before completing payment.';
                 }
             }
         });
     ">
+        {{-- ====== COMPACT PAGE HEADER (HIDDEN DURING CHECKOUT) ====== --}}
+        <section x-show="!submitted || viewState !== 'payment'" class="bg-gradient-to-b from-amber-100/50 via-amber-50/20 to-slate-50 py-4 sm:py-5 border-b border-slate-200/80">
+            <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-center sm:text-left">
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 font-heading tracking-tight">
+                        Apply for Upcoming Intake
+                    </h1>
+                    <p class="text-slate-600 text-xs font-medium">
+                        Select your program, campus &amp; schedule in 2 quick steps.
+                    </p>
+                </div>
+                <div class="inline-flex items-center self-center sm:self-auto gap-1.5 bg-yellow-400 text-slate-950 rounded-full px-3 py-1 font-extrabold text-[10px] uppercase tracking-wider shadow-xs shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-950 animate-pulse"></span>
+                    <span>Open · Kigali, Nairobi &amp; Mombasa</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="py-5 sm:py-7">
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
 
-            {{-- STEP 3A: PAYMENT CHECKOUT FIRST (BEFORE CONGRATULATIONS) --}}
-            <div x-show="submitted && viewState === 'payment'" x-cloak class="bg-white rounded-3xl p-6 sm:p-10 border border-amber-200 shadow-xl space-y-6">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-5">
-                    <div class="space-y-1">
-                        <span class="inline-block text-[11px] font-extrabold uppercase tracking-widest bg-amber-100 text-amber-900 px-3 py-1 rounded-full border border-amber-200">
-                            Final Step · Complete Tuition Payment
-                        </span>
-                        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-heading">
-                            Pay Tuition to Confirm Your Seat
-                        </h2>
-                        <p class="text-xs text-slate-600 font-medium">
-                            Application Ref: <strong class="text-amber-700 font-mono" x-text="resultData?.reference_no"></strong> ·
-                            <span x-text="currentCourse ? currentCourse.name : ''"></span>
-                        </p>
-                    </div>
-                    <div class="bg-slate-950 text-white px-5 py-3 rounded-2xl text-right shrink-0">
-                        <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-bold">Total Payable</span>
-                        <strong class="text-xl font-extrabold text-yellow-400 font-heading" x-text="Number(resultData?.final_price || 0).toLocaleString() + ' RWF'"></strong>
-                    </div>
-                </div>
-
-                {{-- Email + Inbox & Spam Reminder --}}
-                <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4 flex items-start gap-3">
-                    <div class="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-extrabold shrink-0 text-sm">✉</div>
-                    <div class="text-xs text-sky-950 space-y-1 leading-relaxed">
-                        <p class="font-bold">
-                            Application email sent to <span class="underline" x-text="email"></span>
-                        </p>
-                        <p class="text-sky-900">
-                            We sent your application summary and backup payment link to <strong x-text="email"></strong>. Please check your <strong>Inbox</strong> and <strong>Spam / Junk folder</strong>.
-                        </p>
-                    </div>
-                </div>
-
-                {{-- Verifying Banner after iframe emits success --}}
-                <div x-show="checkoutStatus === 'verifying'" x-cloak class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-4">
-                    <div class="flex items-center gap-3">
-                        <span class="w-3 h-3 rounded-full bg-amber-500 animate-ping shrink-0"></span>
-                        <div>
-                            <p class="text-sm font-extrabold text-amber-950">Confirming your payment...</p>
-                            <p class="text-xs text-amber-800" x-text="checkoutMessage"></p>
-                        </div>
-                    </div>
-                    <button type="button" @click="pollPaymentStatus(true)" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shrink-0">
-                        Check Now
-                    </button>
-                </div>
-
-                {{-- Closed Banner --}}
-                <div x-show="checkoutStatus === 'closed'" x-cloak class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <p class="text-xs font-semibold text-amber-900" x-text="checkoutMessage"></p>
-                    <button type="button" @click="retryPayment()" :disabled="retrying" class="px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-extrabold uppercase shrink-0">
-                        <span x-show="!retrying">Reload Checkout</span>
-                        <span x-show="retrying" x-cloak>Loading...</span>
-                    </button>
-                </div>
-
-                {{-- Payment Iframe --}}
-                <div class="space-y-3">
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                        <p class="text-xs text-slate-500 font-medium">
-                            Complete payment using Mobile Money or Card inside the secure checkout below. Your confirmation page opens automatically once paid.
-                        </p>
-                        <button type="button" @click="pollPaymentStatus(true)" class="text-xs font-bold text-amber-700 hover:text-amber-900 underline text-left sm:text-right shrink-0">
-                            Already paid? Refresh status
+            {{-- STEP 3A: CLEAN WEFLEXFY PAYMENT FRAME ONLY --}}
+            <div x-show="submitted && viewState === 'payment'" x-cloak class="max-w-[505px] mx-auto">
+                <div x-show="checkoutStatus === 'closed'" x-cloak class="bg-white rounded-2xl p-6 border border-slate-200 shadow-lg text-center space-y-4">
+                    <p class="text-sm font-bold text-slate-900">Checkout window was closed</p>
+                    <p class="text-xs text-slate-600" x-text="checkoutMessage"></p>
+                    <div class="flex justify-center gap-3">
+                        <button type="button" @click="retryPayment()" :disabled="retrying" class="px-5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-extrabold uppercase">
+                            <span x-show="!retrying">Reopen Payment</span>
+                            <span x-show="retrying" x-cloak>Loading...</span>
                         </button>
                     </div>
-                    <iframe x-ref="paymentFrame" :src="resultData?.iframe_url" title="Secure Weflexfy checkout" class="w-full h-[700px] rounded-2xl border border-slate-200 bg-white" allow="payment *" referrerpolicy="strict-origin-when-cross-origin"></iframe>
                 </div>
+
+                <iframe x-show="checkoutStatus !== 'closed'" x-ref="paymentFrame" :src="resultData?.iframe_url" title="Secure Weflexfy checkout" class="w-full h-[650px] sm:h-[670px] rounded-2xl border-0 bg-transparent block" allow="payment *" referrerpolicy="strict-origin-when-cross-origin"></iframe>
             </div>
 
             {{-- STEP 3B: PAYMENT FAILED STATE --}}
@@ -507,73 +456,75 @@
             </div>
 
             {{-- MAIN FORM CONTAINER --}}
-            <div x-show="!submitted" class="bg-white rounded-3xl border border-slate-200/80 shadow-lg p-6 sm:p-10 space-y-8">
+            <div x-show="!submitted" class="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-lg p-5 sm:p-7 space-y-5">
                 
                 {{-- Step Progress Bar --}}
-                <div class="flex items-center justify-between pb-6 border-b border-slate-100">
-                    <div class="flex items-center gap-3">
+                <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div class="flex items-center gap-2.5">
                         <span :class="step === 1 ? 'bg-yellow-400 text-slate-950 font-extrabold' : 'bg-emerald-500 text-white font-extrabold'"
-                            class="w-8 h-8 rounded-full flex items-center justify-center text-xs shadow-xs">
+                            class="w-7 h-7 rounded-full flex items-center justify-center text-xs shadow-xs">
                             <template x-if="step === 1"><span>1</span></template>
                             <template x-if="step === 2"><span>✓</span></template>
                         </span>
                         <div>
                             <p class="text-xs font-bold text-slate-900 font-heading">Step 1: Program & Location</p>
-                            <p class="text-[11px] text-slate-500">Select course, studio, & schedule</p>
+                            <p class="text-[11px] text-slate-500 hidden sm:block">Select course, studio, & schedule</p>
                         </div>
                     </div>
 
-                    <div class="w-12 sm:w-24 h-0.5 bg-slate-200"></div>
+                    <div class="w-10 sm:w-24 h-0.5 bg-slate-200"></div>
 
-                    <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-2.5">
                         <span :class="step === 2 ? 'bg-yellow-400 text-slate-950 font-extrabold' : 'bg-slate-200 text-slate-500 font-bold'"
-                            class="w-8 h-8 rounded-full flex items-center justify-center text-xs">
+                            class="w-7 h-7 rounded-full flex items-center justify-center text-xs">
                             2
                         </span>
                         <div>
                             <p class="text-xs font-bold text-slate-900 font-heading">Step 2: Contact & Pricing</p>
-                            <p class="text-[11px] text-slate-500">Details & promo discounts</p>
+                            <p class="text-[11px] text-slate-500 hidden sm:block">Details & promo discounts</p>
                         </div>
                     </div>
                 </div>
 
                 {{-- STEP 1: PROGRAM & LOCATION SELECTOR --}}
-                <div x-show="step === 1" class="space-y-8">
+                <div x-show="step === 1" class="space-y-5">
                     
                     {{-- Course Selection Cards --}}
-                    <div class="space-y-4">
-                        <label class="block text-sm font-extrabold text-slate-900 uppercase tracking-wider font-heading">
+                    <div class="space-y-2.5">
+                        <label class="block text-xs font-extrabold text-slate-900 uppercase tracking-wider font-heading">
                             1. Select Masterclass Program *
                         </label>
-                        <div class="grid sm:grid-cols-2 gap-5">
+                        <div class="grid gap-3 @if($courses->count() >= 3) sm:grid-cols-2 lg:grid-cols-3 @else sm:grid-cols-2 @endif">
                             @forelse($courses as $c)
                             <div @click="selectedCourseId = {{ $c->id }}"
-                                :class="selectedCourseId === {{ $c->id }} ? 'border-amber-400 bg-amber-50/40 ring-2 ring-amber-400/50 shadow-md' : 'border-slate-200 bg-white hover:border-slate-300'"
-                                class="cursor-pointer rounded-2xl border p-5 transition-all flex flex-col justify-between space-y-4 group">
-                                <div class="space-y-3">
+                                :class="selectedCourseId === {{ $c->id }} ? 'border-amber-400 bg-amber-50/40 ring-2 ring-amber-400/50 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'"
+                                class="cursor-pointer rounded-xl border p-3.5 transition-all flex flex-col justify-between space-y-2.5 group">
+                                <div class="space-y-1.5">
                                     <div class="flex items-center justify-between">
-                                        <div class="flex items-center gap-2">
-                                            <span class="text-[10px] font-extrabold uppercase bg-yellow-400 text-slate-950 px-2.5 py-0.5 rounded-full">Certified</span>
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="text-[10px] font-extrabold uppercase bg-yellow-400 text-slate-950 px-2 py-0.5 rounded-full">Certified</span>
                                             @if($c->duration)
-                                                <span class="text-[10px] font-bold uppercase bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">{{ $c->duration }}</span>
+                                                <span class="text-[10px] font-bold uppercase bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">{{ $c->duration }}</span>
                                             @endif
                                         </div>
-                                        <span x-show="selectedCourseId === {{ $c->id }}" class="w-5 h-5 rounded-full bg-amber-500 text-white font-extrabold text-[10px] flex items-center justify-center">✓</span>
+                                        <span x-show="selectedCourseId === {{ $c->id }}" class="w-4 h-4 rounded-full bg-amber-500 text-white font-extrabold text-[9px] flex items-center justify-center">✓</span>
                                     </div>
-                                    <h3 class="text-xl font-bold text-slate-900 font-heading">{{ $c->name }}</h3>
-                                    <p class="text-xs text-slate-600 font-medium leading-relaxed">
-                                        {{ $c->description }}
-                                    </p>
+                                    <h3 class="text-base font-bold text-slate-900 font-heading leading-snug">{{ $c->name }}</h3>
+                                    @if($c->description)
+                                        <p class="text-[11px] text-slate-600 font-medium leading-snug line-clamp-2">
+                                            {{ $c->description }}
+                                        </p>
+                                    @endif
                                 </div>
                                 <div class="pt-2 flex items-center justify-between border-t border-slate-100/80">
                                     <span class="text-xs font-extrabold text-slate-900">
-                                        <span>{{ number_format($c->price_rwf) }} RWF</span>
+                                        {{ number_format($c->price_rwf) }} RWF
                                     </span>
-                                    <span class="text-[11px] font-bold text-amber-700">Studio Kit Included →</span>
+                                    <span class="text-[10px] font-bold text-amber-700">Studio Kit Included →</span>
                                 </div>
                             </div>
                             @empty
-                            <div class="sm:col-span-2 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm font-semibold text-amber-900">
+                            <div class="sm:col-span-2 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center text-sm font-semibold text-amber-900">
                                 No programs are currently open for online booking. Please contact admissions.
                             </div>
                             @endforelse
@@ -581,154 +532,158 @@
                     </div>
 
                     {{-- Location Selection --}}
-                    <div class="space-y-4">
-                        <label class="block text-sm font-extrabold text-slate-900 uppercase tracking-wider font-heading">
+                    <div class="space-y-2.5">
+                        <label class="block text-xs font-extrabold text-slate-900 uppercase tracking-wider font-heading">
                             2. Select Preferred Studio Campus *
                         </label>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <button type="button" @click="location = 'Kigali'; phoneCode = '+250'"
-                                :class="location === 'Kigali' ? 'bg-slate-950 text-white font-extrabold shadow-md border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
-                                class="p-4 rounded-xl border text-left transition-all space-y-1">
+                                :class="location === 'Kigali' ? 'bg-slate-950 text-white font-extrabold shadow-sm border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
+                                class="p-3 rounded-xl border text-left transition-all space-y-0.5">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold text-amber-400 uppercase">Rwanda Hub</span>
-                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-2 py-0.5 rounded">RWF</span>
+                                    <span class="text-[10px] font-bold text-amber-400 uppercase">Rwanda Hub</span>
+                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-1.5 py-0.5 rounded">RWF</span>
                                 </div>
-                                <span class="text-base font-bold font-heading block">Kigali Studio</span>
+                                <span class="text-sm font-bold font-heading block">Kigali Studio</span>
                             </button>
 
                             <button type="button" @click="location = 'Nairobi'; phoneCode = '+254'"
-                                :class="location === 'Nairobi' ? 'bg-slate-950 text-white font-extrabold shadow-md border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
-                                class="p-4 rounded-xl border text-left transition-all space-y-1">
+                                :class="location === 'Nairobi' ? 'bg-slate-950 text-white font-extrabold shadow-sm border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
+                                class="p-3 rounded-xl border text-left transition-all space-y-0.5">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold text-amber-400 uppercase">Kenya Flagship</span>
-                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-2 py-0.5 rounded">RWF</span>
+                                    <span class="text-[10px] font-bold text-amber-400 uppercase">Kenya Flagship</span>
+                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-1.5 py-0.5 rounded">RWF</span>
                                 </div>
-                                <span class="text-base font-bold font-heading block">Nairobi Hub</span>
+                                <span class="text-sm font-bold font-heading block">Nairobi Hub</span>
                             </button>
 
                             <button type="button" @click="location = 'Mombasa'; phoneCode = '+254'"
-                                :class="location === 'Mombasa' ? 'bg-slate-950 text-white font-extrabold shadow-md border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
-                                class="p-4 rounded-xl border text-left transition-all space-y-1">
+                                :class="location === 'Mombasa' ? 'bg-slate-950 text-white font-extrabold shadow-sm border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
+                                class="p-3 rounded-xl border text-left transition-all space-y-0.5">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold text-amber-400 uppercase">Kenya Coastal</span>
-                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-2 py-0.5 rounded">RWF</span>
+                                    <span class="text-[10px] font-bold text-amber-400 uppercase">Kenya Coastal</span>
+                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-1.5 py-0.5 rounded">RWF</span>
                                 </div>
-                                <span class="text-base font-bold font-heading block">Mombasa Hub</span>
+                                <span class="text-sm font-bold font-heading block">Mombasa Hub</span>
                             </button>
                         </div>
                     </div>
 
                     {{-- Schedule Preference --}}
-                    <div class="space-y-4">
-                        <label class="block text-sm font-extrabold text-slate-900 uppercase tracking-wider font-heading">
+                    <div class="space-y-2.5">
+                        <label class="block text-xs font-extrabold text-slate-900 uppercase tracking-wider font-heading">
                             3. Select Class Schedule Track *
                         </label>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <label @click="schedule = 'fulltime'"
                                 :class="schedule === 'fulltime' ? 'border-amber-400 bg-amber-50/40 text-slate-900 font-bold' : 'border-slate-200 bg-slate-50 text-slate-700'"
-                                class="cursor-pointer p-4 rounded-xl border flex items-center gap-3 text-xs transition-all">
+                                class="cursor-pointer p-3 rounded-xl border flex items-center gap-2.5 text-xs transition-all">
                                 <input type="radio" name="schedule" value="fulltime" x-model="schedule" class="text-amber-500 focus:ring-amber-400">
                                 <div>
                                     <span class="block font-bold">Full-Time Weekday</span>
-                                    <span class="text-[11px] text-slate-500">Mon - Thu (Morning/Afternoon)</span>
+                                    <span class="text-[11px] text-slate-500">Mon - Thu</span>
                                 </div>
                             </label>
 
                             <label @click="schedule = 'evening'"
                                 :class="schedule === 'evening' ? 'border-amber-400 bg-amber-50/40 text-slate-900 font-bold' : 'border-slate-200 bg-slate-50 text-slate-700'"
-                                class="cursor-pointer p-4 rounded-xl border flex items-center gap-3 text-xs transition-all">
+                                class="cursor-pointer p-3 rounded-xl border flex items-center gap-2.5 text-xs transition-all">
                                 <input type="radio" name="schedule" value="evening" x-model="schedule" class="text-amber-500 focus:ring-amber-400">
                                 <div>
                                     <span class="block font-bold">Evening Masterclass</span>
-                                    <span class="text-[11px] text-slate-500">Flexible Evening Hours</span>
+                                    <span class="text-[11px] text-slate-500">Flexible Evening</span>
                                 </div>
                             </label>
 
                             <label @click="schedule = 'weekend'"
                                 :class="schedule === 'weekend' ? 'border-amber-400 bg-amber-50/40 text-slate-900 font-bold' : 'border-slate-200 bg-slate-50 text-slate-700'"
-                                class="cursor-pointer p-4 rounded-xl border flex items-center gap-3 text-xs transition-all">
+                                class="cursor-pointer p-3 rounded-xl border flex items-center gap-2.5 text-xs transition-all">
                                 <input type="radio" name="schedule" value="weekend" x-model="schedule" class="text-amber-500 focus:ring-amber-400">
                                 <div>
                                     <span class="block font-bold">Weekend Intensive</span>
-                                    <span class="text-[11px] text-slate-500">Saturday & Sunday Sessions</span>
+                                    <span class="text-[11px] text-slate-500">Sat &amp; Sun</span>
                                 </div>
                             </label>
                         </div>
                     </div>
 
                     {{-- Next Step Button --}}
-                    <div class="pt-4 flex justify-end">
+                    <div class="pt-2 flex justify-end">
                         <button type="button" @click="if (selectedCourseId) step = 2" :disabled="!selectedCourseId"
                             :class="!selectedCourseId ? 'opacity-50 cursor-not-allowed' : 'hover:bg-yellow-300'"
-                            class="inline-flex items-center gap-2 bg-yellow-400 text-slate-950 font-extrabold px-8 py-4 rounded-xl shadow-md transition-all text-xs uppercase tracking-wider">
+                            class="inline-flex items-center gap-2 bg-yellow-400 text-slate-950 font-extrabold px-6 py-3 rounded-xl shadow-md transition-all text-xs uppercase tracking-wider">
                             <span>Continue to Step 2 →</span>
                         </button>
                     </div>
                 </div>
 
                 {{-- STEP 2: STUDENT CONTACT & PROMO PRICING --}}
-                <div x-show="step === 2" class="space-y-6">
-                    <div class="space-y-1">
-                        <h3 class="text-lg font-bold text-slate-900 font-heading">Student Contact & Tuition Summary</h3>
-                        <p class="text-xs text-slate-500">Enter your contact info and apply an influencer promo code if you have one.</p>
+                <div x-show="step === 2" class="space-y-4">
+                    <div class="space-y-0.5">
+                        <h3 class="text-base font-bold text-slate-900 font-heading">Student Contact & Tuition Summary</h3>
+                        <p class="text-xs text-slate-500">Enter your contact details and apply a promo code if you have one.</p>
                     </div>
 
-                    <div class="space-y-4 text-xs">
-                        {{-- Full Name --}}
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1.5 uppercase tracking-wider">Full Name *</label>
-                            <input type="text" x-model="fullName" placeholder="e.g. Keza Grace / Amina Wanjiku" required
-                                class="w-full rounded-xl border-slate-300 p-3.5 text-sm focus:ring-amber-400 focus:border-amber-400 bg-slate-50/50">
-                        </div>
+                    <div class="space-y-3 text-xs">
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            {{-- Full Name --}}
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1 uppercase tracking-wider">Full Name *</label>
+                                <input type="text" x-model="fullName" placeholder="e.g. Keza Grace / Amina Wanjiku" required
+                                    class="w-full rounded-xl border-slate-300 p-2.5 text-sm focus:ring-amber-400 focus:border-amber-400 bg-slate-50/50">
+                            </div>
 
-                        {{-- Email Address --}}
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1.5 uppercase tracking-wider">Email Address *</label>
-                            <input type="email" x-model="email" placeholder="student@example.com" required
-                                class="w-full rounded-xl border-slate-300 p-3.5 text-sm focus:ring-amber-400 focus:border-amber-400 bg-slate-50/50">
-                        </div>
-
-                        {{-- WhatsApp / Phone --}}
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1.5 uppercase tracking-wider">WhatsApp / Phone Number *</label>
-                            <div class="flex gap-2">
-                                <input type="tel" x-model="phoneCode" placeholder="+1" aria-label="Phone country calling code" pattern="\+[1-9][0-9]{0,3}" maxlength="5" required
-                                    class="w-24 rounded-xl border-slate-300 p-3.5 text-xs font-bold bg-slate-100 text-slate-800">
-                                <input type="tel" x-model="phone" placeholder="Phone number" required
-                                    class="flex-1 rounded-xl border-slate-300 p-3.5 text-sm focus:ring-amber-400 focus:border-amber-400 bg-slate-50/50">
+                            {{-- Email Address --}}
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1 uppercase tracking-wider">Email Address *</label>
+                                <input type="email" x-model="email" placeholder="student@example.com" required
+                                    class="w-full rounded-xl border-slate-300 p-2.5 text-sm focus:ring-amber-400 focus:border-amber-400 bg-slate-50/50">
                             </div>
                         </div>
 
-                        {{-- Previous Experience --}}
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1.5 uppercase tracking-wider">Prior Beauty Experience Level</label>
-                            <select x-model="experience" class="w-full rounded-xl border-slate-300 p-3.5 text-xs font-semibold bg-slate-50/50">
-                                <option value="Beginner">Complete Beginner (No prior experience)</option>
-                                <option value="Self-Taught">Self-Taught / Enthusiast</option>
-                                <option value="Practicing">Practicing Beauty Technician (Upskilling)</option>
-                            </select>
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            {{-- WhatsApp / Phone --}}
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1 uppercase tracking-wider">WhatsApp / Phone Number *</label>
+                                <div class="flex gap-2">
+                                    <input type="tel" x-model="phoneCode" placeholder="+250" aria-label="Phone country calling code" pattern="\+[1-9][0-9]{0,3}" maxlength="5" required
+                                        class="w-20 rounded-xl border-slate-300 p-2.5 text-xs font-bold bg-slate-100 text-slate-800">
+                                    <input type="tel" x-model="phone" placeholder="Phone number" required
+                                        class="flex-1 rounded-xl border-slate-300 p-2.5 text-sm focus:ring-amber-400 focus:border-amber-400 bg-slate-50/50">
+                                </div>
+                            </div>
+
+                            {{-- Previous Experience --}}
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1 uppercase tracking-wider">Prior Beauty Experience Level</label>
+                                <select x-model="experience" class="w-full rounded-xl border-slate-300 p-2.5 text-xs font-semibold bg-slate-50/50">
+                                    <option value="Beginner">Complete Beginner (No prior experience)</option>
+                                    <option value="Self-Taught">Self-Taught / Enthusiast</option>
+                                    <option value="Practicing">Practicing Beauty Technician (Upskilling)</option>
+                                </select>
+                            </div>
                         </div>
 
                         {{-- Additional Notes --}}
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1.5 uppercase tracking-wider">Questions or Additional Notes (Optional)</label>
+                            <label class="block font-bold text-slate-700 mb-1 uppercase tracking-wider">Questions or Additional Notes (Optional)</label>
                             <textarea x-model="notes" rows="2" placeholder="Tell us any specific questions or preferred start dates..."
-                                class="w-full rounded-xl border-slate-300 p-3.5 text-xs focus:ring-amber-400 focus:border-amber-400 bg-slate-50/50"></textarea>
+                                class="w-full rounded-xl border-slate-300 p-2.5 text-xs focus:ring-amber-400 focus:border-amber-400 bg-slate-50/50"></textarea>
                         </div>
 
                         {{-- PROMO CODE BOX --}}
-                        <div class="bg-amber-50/50 p-5 rounded-2xl border border-amber-200/80 space-y-3">
+                        <div class="bg-amber-50/50 p-3.5 rounded-xl border border-amber-200/80 space-y-2">
                             <label class="block font-bold text-slate-900 uppercase tracking-wider flex items-center justify-between">
                                 <span>Have an Influencer Promo Code?</span>
-                                <span class="text-[10px] text-amber-700 bg-yellow-400 text-slate-950 font-extrabold px-2 py-0.5 rounded-full">Discount Available</span>
+                                <span class="text-[10px] bg-yellow-400 text-slate-950 font-extrabold px-2 py-0.5 rounded-full">Discount Available</span>
                             </label>
 
                             <div class="flex gap-2">
                                 <input type="text" x-model="promoCode" placeholder="Enter Code (e.g. DIVA2026 / KEZA10)"
                                     @keyup.enter="validatePromo()"
-                                    class="flex-1 rounded-xl border-slate-300 p-3 text-xs uppercase tracking-wider font-extrabold focus:ring-amber-400 focus:border-amber-400 bg-white">
+                                    class="flex-1 rounded-xl border-slate-300 p-2.5 text-xs uppercase tracking-wider font-extrabold focus:ring-amber-400 focus:border-amber-400 bg-white">
                                 <button type="button" @click="validatePromo()" :disabled="promoLoading"
-                                    class="bg-slate-950 hover:bg-slate-900 text-white font-extrabold px-5 py-3 rounded-xl transition-all text-xs uppercase tracking-wider">
+                                    class="bg-slate-950 hover:bg-slate-900 text-white font-extrabold px-4 py-2.5 rounded-xl transition-all text-xs uppercase tracking-wider">
                                     <span x-show="!promoLoading">Apply Code</span>
                                     <span x-show="promoLoading" x-cloak>Validating...</span>
                                 </button>
@@ -736,12 +691,12 @@
 
                             {{-- Promo Code Status Feedback --}}
                             <div x-show="promoMessage" x-cloak class="text-xs font-semibold">
-                                <p :class="promoApplied ? 'text-emerald-700 font-bold bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200 inline-block' : 'text-rose-600 bg-rose-50 px-3 py-1.5 rounded-lg border border-rose-200 inline-block'" x-text="promoMessage"></p>
+                                <p :class="promoApplied ? 'text-emerald-700 font-bold bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-200 inline-block' : 'text-rose-600 bg-rose-50 px-3 py-1 rounded-lg border border-rose-200 inline-block'" x-text="promoMessage"></p>
                             </div>
                         </div>
 
                         {{-- DYNAMIC DUAL PRICE BREAKDOWN BOX --}}
-                        <div class="bg-slate-950 text-white p-6 rounded-2xl space-y-3 shadow-md">
+                        <div class="bg-slate-950 text-white p-4 rounded-xl space-y-2 shadow-md">
                             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
                                 <div>
                                     <h4 class="text-sm font-bold font-heading text-white">Tuition Price Calculation</h4>
@@ -771,13 +726,13 @@
                     </div>
 
                     {{-- Form Action Buttons --}}
-                    <div class="pt-4 flex items-center justify-between border-t border-slate-100">
+                    <div class="pt-3 flex items-center justify-between border-t border-slate-100">
                         <button type="button" @click="step = 1"
-                            class="px-6 py-3.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors uppercase tracking-wider">
+                            class="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors uppercase tracking-wider">
                             ← Back to Step 1
                         </button>
                         <button type="button" @click="submitForm()" :disabled="submitting"
-                            class="inline-flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-extrabold px-9 py-4 rounded-xl shadow-lg transition-all text-xs uppercase tracking-wider">
+                            class="inline-flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-extrabold px-7 py-3 rounded-xl shadow-md transition-all text-xs uppercase tracking-wider">
                             <span x-show="!submitting">Submit Application →</span>
                             <span x-show="submitting" x-cloak>Submitting Application...</span>
                         </button>
@@ -786,7 +741,8 @@
 
             </div>
         </div>
-    </section>
+        </section>
+    </div>
 
     {{-- ====== FOOTER ====== --}}
     <footer class="bg-slate-950 text-slate-400 py-16 border-t border-slate-800/80">

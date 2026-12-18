@@ -709,6 +709,8 @@ class WeflexfyPaymentTest extends TestCase
         $this->get('/apply')
             ->assertOk()
             ->assertSee("viewState === 'payment'", false)
+            ->assertSee('max-w-[505px]', false)
+            ->assertDontSee('Pay Tuition to Confirm Your Seat')
             ->assertSee("viewState === 'failed'", false)
             ->assertSee("viewState === 'congratulations'", false)
             ->assertSee('Spam / Junk folder', false);
