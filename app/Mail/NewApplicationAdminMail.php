@@ -45,7 +45,9 @@ class NewApplicationAdminMail extends Mailable
                 <p><strong>Tuition Total:</strong> " . number_format($this->application->final_price) . " {$this->application->currency}</p>
                 " . ($this->application->promoCode ? "<p><strong>Promo Code Used:</strong> {$this->application->promoCode->code}</p>" : "") . "
                 <hr style='border: none; border-top: 1px solid #eee;' />
-                <p style='font-size: 12px; color: #666;'>Please verify tuition payment in the Admin Dashboard to confirm enrollment.</p>
+                <p style='font-size: 12px; color: #666;'>" . ($this->application->payment_status === 'verified_paid'
+                    ? 'Tuition payment is verified. Review enrollment and commissions in the Admin Dashboard.'
+                    : 'Please verify tuition payment in the Admin Dashboard to confirm enrollment.') . "</p>
             </div>
             ",
         );

@@ -167,25 +167,27 @@ class ApplyController extends Controller
             ]);
         }
 
-        // Send Email Notifications safely (isolated so one failure never skips the student email)
-        $this->sendMailSafely(
-            fn () => Mail::to($application->email)->send(new ApplicationConfirmationStudentMail($application, $iframeUrl)),
-            'student confirmation',
-            $refNo
-        );
-
-        $this->sendMailSafely(
-            fn () => Mail::to(config('mail.from.address', 'admissions@divahouse.com'))->send(new NewApplicationAdminMail($application)),
-            'admin notification',
-            $refNo
-        );
-
-        if ($application->influencer && $application->influencer->email) {
-            $this->sendMailSafely(
-                fn () => Mail::to($application->influencer->email)->send(new PromoCodeUsedInfluencerMail($application)),
-                'influencer referral',
+        // Send confirmation emails only after tuition is verified/paid (never before checkout payment succeeds)
+        if ($application->payment_status === 'verified_paid') {
+            $payments->sendMailSafely(
+                fn () => Mail::to($application->email)->send(new ApplicationConfirmationStudentMail($application, null)),
+                'student confirmation',
                 $refNo
             );
+
+            $payments->sendMailSafely(
+                fn () => Mail::to(config('mail.from.address', 'admissions@divahouse.com'))->send(new NewApplicationAdminMail($application)),
+                'admin notification',
+                $refNo
+            );
+
+            if ($application->influencer && $application->influencer->email) {
+                $payments->sendMailSafely(
+                    fn () => Mail::to($application->influencer->email)->send(new PromoCodeUsedInfluencerMail($application)),
+                    'influencer referral',
+                    $refNo
+                );
+            }
         }
 
         $statusUrl = URL::temporarySignedRoute('apply.status', now()->addHours(24), ['reference' => $application->reference_no], absolute: false);
@@ -314,14 +316,5 @@ class ApplyController extends Controller
             'iframe_url' => $iframeUrl,
             'checkout_error' => $checkoutError,
         ]);
-    }
-
-    private function sendMailSafely(callable $callback, string $label, string $referenceNo): void
-    {
-        try {
-            $callback();
-        } catch (\Throwable $e) {
-            logger()->error("Mail sending failed ({$label}) for application {$referenceNo}: " . $e->getMessage());
-        }
     }
 }

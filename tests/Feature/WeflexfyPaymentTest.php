@@ -120,10 +120,8 @@ class WeflexfyPaymentTest extends TestCase
         $this->assertSame('1137f53c-4128-4165-bb0e-bcf3f00ca149', $payment->request_token);
         $this->assertSame('CRPWEC9619576068', $payment->transfers[0]['transferRef']);
 
-        Mail::assertSent(NewApplicationAdminMail::class);
-        Mail::assertSent(ApplicationConfirmationStudentMail::class, function (ApplicationConfirmationStudentMail $mail): bool {
-            return $mail->checkoutUrl === 'https://weflexfy.com/payment/1137f53c-4128-4165-bb0e-bcf3f00ca149';
-        });
+        // Paid courses must not send any confirmation emails until payment succeeds
+        Mail::assertNothingSent();
     }
 
     public function test_application_submission_handles_provider_rejection_gracefully(): void
@@ -163,6 +161,7 @@ class WeflexfyPaymentTest extends TestCase
 
         $this->assertSame('failed', Payment::firstOrFail()->status);
         $this->assertSame('pending_verification', Application::firstOrFail()->payment_status);
+        Mail::assertNothingSent();
     }
 
     public function test_zero_price_application_skips_gateway_and_marks_paid(): void
@@ -331,6 +330,7 @@ class WeflexfyPaymentTest extends TestCase
 
         $this->assertSame('failed', $payment->fresh()->status);
         $this->assertSame('pending_verification', $application->fresh()->payment_status);
+        Mail::assertNothingSent();
 
         // 2. Transfer JWT replayed as payment event must be rejected
         $transferJwt = $this->signJwt([
@@ -372,6 +372,7 @@ class WeflexfyPaymentTest extends TestCase
         $this->assertNotNull($application->verified_at);
 
         Mail::assertSent(ApplicationPaymentConfirmedStudentMail::class, 1);
+        Mail::assertSent(NewApplicationAdminMail::class, 1);
         Mail::assertSent(CommissionVerifiedInfluencerMail::class, 1);
 
         // 4. Transfer webhook updates transfer leg status
@@ -790,6 +791,9 @@ class WeflexfyPaymentTest extends TestCase
             'promo_code' => 'SYNC10',
         ])->assertOk();
 
+        // No emails are sent before gateway payment succeeds
+        Mail::assertNothingSent();
+
         $statusUrl = $submit->json('status_url');
 
         $this->getJson($statusUrl)
@@ -808,6 +812,7 @@ class WeflexfyPaymentTest extends TestCase
         $this->assertSame('confirmed', $application->payout_status);
 
         Mail::assertSent(ApplicationPaymentConfirmedStudentMail::class, 1);
+        Mail::assertSent(NewApplicationAdminMail::class, 1);
         Mail::assertSent(CommissionVerifiedInfluencerMail::class, 1);
 
         // Subsequent webhook carrying paymentRef/paymentMethod enriches payment without duplicating emails
@@ -828,6 +833,7 @@ class WeflexfyPaymentTest extends TestCase
         $this->assertSame('PAY-LATE-1', $payment->payment_reference);
         $this->assertSame('MOBILE_MONEY', $payment->payment_method);
         Mail::assertSent(ApplicationPaymentConfirmedStudentMail::class, 1);
+        Mail::assertSent(NewApplicationAdminMail::class, 1);
     }
 
     public function test_status_sync_rejects_mismatched_amount_and_handles_failed_gateway_status(): void

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Mail\ApplicationPaymentConfirmedStudentMail;
 use App\Mail\CommissionVerifiedInfluencerMail;
+use App\Mail\NewApplicationAdminMail;
 use App\Models\Application;
 use App\Models\Payment;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -271,20 +272,39 @@ class WeflexfyPaymentService
         });
 
         if ($notifyStudent || $notifyInfluencer) {
-            $application = $payment->application()->with('influencer')->first();
-            try {
-                if ($notifyStudent && $application?->email) {
-                    Mail::to($application->email)->send(new ApplicationPaymentConfirmedStudentMail($application));
+            $application = $payment->application()->with(['course', 'promoCode', 'influencer'])->first();
+            if ($application) {
+                if ($notifyStudent && $application->email) {
+                    $this->sendMailSafely(
+                        fn () => Mail::to($application->email)->send(new ApplicationPaymentConfirmedStudentMail($application)),
+                        'student payment confirmed',
+                        $application->reference_no
+                    );
                 }
-                if ($notifyInfluencer && $application?->influencer?->email) {
-                    Mail::to($application->influencer->email)->send(new CommissionVerifiedInfluencerMail($application, 'verified'));
+                if ($notifyStudent) {
+                    $this->sendMailSafely(
+                        fn () => Mail::to(config('mail.from.address', 'admissions@divahouse.com'))->send(new NewApplicationAdminMail($application)),
+                        'admin payment notification',
+                        $application->reference_no
+                    );
                 }
-            } catch (\Throwable $e) {
-                logger()->error('Payment confirmation email failed.', [
-                    'application_reference' => $application?->reference_no,
-                    'error' => $e->getMessage(),
-                ]);
+                if ($notifyInfluencer && $application->influencer?->email) {
+                    $this->sendMailSafely(
+                        fn () => Mail::to($application->influencer->email)->send(new CommissionVerifiedInfluencerMail($application, 'verified')),
+                        'influencer commission verified',
+                        $application->reference_no
+                    );
+                }
             }
+        }
+    }
+
+    public function sendMailSafely(callable $callback, string $label, string $referenceNo): void
+    {
+        try {
+            $callback();
+        } catch (\Throwable $e) {
+            logger()->error("Mail sending failed ({$label}) for application {$referenceNo}: " . $e->getMessage());
         }
     }
 

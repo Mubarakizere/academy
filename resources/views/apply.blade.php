@@ -372,7 +372,7 @@
                 </div>
 
                 <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-left max-w-md mx-auto text-xs text-sky-950 leading-relaxed">
-                    <strong>Email Sent:</strong> We sent your application details to <strong x-text="email"></strong>. Please check your <strong>Inbox</strong> and <strong>Spam / Junk folder</strong> for your backup payment link or contact admissions on WhatsApp (<strong x-text="phoneCode + ' ' + phone"></strong>).
+                    <strong>Application Saved:</strong> Your reference number is reserved. Complete tuition payment below to confirm your seat and receive your confirmation email, or contact admissions on WhatsApp (<strong x-text="phoneCode + ' ' + phone"></strong>).
                 </div>
 
                 <div class="pt-2 flex flex-wrap justify-center gap-4">
