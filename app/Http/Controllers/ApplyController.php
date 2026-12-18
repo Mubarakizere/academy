@@ -18,7 +18,7 @@ class ApplyController extends Controller
 {
     public function index()
     {
-        $courses = Course::where('is_active', true)->get();
+        $courses = Course::where('is_active', true)->orderBy('id')->get();
         return view('apply', compact('courses'));
     }
 

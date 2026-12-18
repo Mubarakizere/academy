@@ -119,10 +119,10 @@
                 <span x-show="!sidebarCollapsed" x-transition.opacity.duration.150ms class="tracking-wider uppercase text-[11px] font-extrabold whitespace-nowrap">PROMO CODES</span>
             </a>
 
-            {{-- COURSE PRICES --}}
+            {{-- COURSES & PRICES --}}
             @php $isActive = request()->routeIs('admin.course-prices'); @endphp
             <a href="{{ route('admin.course-prices') }}"
-                title="COURSE PRICES"
+                title="COURSES & PRICES"
                 class="flex items-center gap-3.5 py-3 rounded-l-2xl text-xs font-bold transition-all duration-200 {{ $isActive ? 'sidebar-active-notch text-emerald-600' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50' }}"
                 :class="sidebarCollapsed ? 'px-2 justify-center' : 'px-4'">
                 <div class="w-9 h-9 rounded-full flex items-center justify-center transition-transform shrink-0 {{ $isActive ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/40 scale-105' : 'bg-slate-100 text-slate-700' }}">
@@ -130,7 +130,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-4-9h6a3 3 0 010 6H9m-4 3h14" />
                     </svg>
                 </div>
-                <span x-show="!sidebarCollapsed" x-transition.opacity.duration.150ms class="tracking-wider uppercase text-[11px] font-extrabold whitespace-nowrap">COURSE PRICES</span>
+                <span x-show="!sidebarCollapsed" x-transition.opacity.duration.150ms class="tracking-wider uppercase text-[11px] font-extrabold whitespace-nowrap">COURSES & PRICES</span>
             </a>
 
             {{-- CERTIFICATES --}}

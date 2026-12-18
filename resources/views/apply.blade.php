@@ -36,7 +36,7 @@
                 Apply for Upcoming Intake
             </h1>
             <p class="text-slate-600 text-base sm:text-lg font-medium max-w-xl mx-auto leading-relaxed">
-                Secure your practical studio seat in Lashes Artistry or Pro Makeup Artistry. Complete the simple 2-step application below.
+                Secure your practical studio seat in {{ $courses->isNotEmpty() ? $courses->pluck('name')->join(', ', ' or ') : 'our certified beauty masterclasses' }}. Complete the simple 2-step application below.
             </p>
         </div>
     </section>
@@ -56,7 +56,7 @@
     <section class="py-16 sm:py-20 bg-slate-50/50" x-data="{
         step: 1,
         coursesData: {{ json_encode($coursesJson) }},
-        selectedCourseId: {{ $courses->first() ? $courses->first()->id : 1 }},
+        selectedCourseId: {{ $courses->first() ? $courses->first()->id : 'null' }},
         location: 'Kigali',
         schedule: 'fulltime',
         fullName: '',
@@ -349,13 +349,18 @@
                             1. Select Masterclass Program *
                         </label>
                         <div class="grid sm:grid-cols-2 gap-5">
-                            @foreach($courses as $c)
+                            @forelse($courses as $c)
                             <div @click="selectedCourseId = {{ $c->id }}"
                                 :class="selectedCourseId === {{ $c->id }} ? 'border-amber-400 bg-amber-50/40 ring-2 ring-amber-400/50 shadow-md' : 'border-slate-200 bg-white hover:border-slate-300'"
                                 class="cursor-pointer rounded-2xl border p-5 transition-all flex flex-col justify-between space-y-4 group">
                                 <div class="space-y-3">
                                     <div class="flex items-center justify-between">
-                                        <span class="text-[10px] font-extrabold uppercase bg-yellow-400 text-slate-950 px-2.5 py-0.5 rounded-full">Certified</span>
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-[10px] font-extrabold uppercase bg-yellow-400 text-slate-950 px-2.5 py-0.5 rounded-full">Certified</span>
+                                            @if($c->duration)
+                                                <span class="text-[10px] font-bold uppercase bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">{{ $c->duration }}</span>
+                                            @endif
+                                        </div>
                                         <span x-show="selectedCourseId === {{ $c->id }}" class="w-5 h-5 rounded-full bg-amber-500 text-white font-extrabold text-[10px] flex items-center justify-center">✓</span>
                                     </div>
                                     <h3 class="text-xl font-bold text-slate-900 font-heading">{{ $c->name }}</h3>
@@ -370,7 +375,11 @@
                                     <span class="text-[11px] font-bold text-amber-700">Studio Kit Included →</span>
                                 </div>
                             </div>
-                            @endforeach
+                            @empty
+                            <div class="sm:col-span-2 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm font-semibold text-amber-900">
+                                No programs are currently open for online booking. Please contact admissions.
+                            </div>
+                            @endforelse
                         </div>
                     </div>
 
@@ -452,8 +461,9 @@
 
                     {{-- Next Step Button --}}
                     <div class="pt-4 flex justify-end">
-                        <button type="button" @click="step = 2"
-                            class="inline-flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-extrabold px-8 py-4 rounded-xl shadow-md transition-all text-xs uppercase tracking-wider">
+                        <button type="button" @click="if (selectedCourseId) step = 2" :disabled="!selectedCourseId"
+                            :class="!selectedCourseId ? 'opacity-50 cursor-not-allowed' : 'hover:bg-yellow-300'"
+                            class="inline-flex items-center gap-2 bg-yellow-400 text-slate-950 font-extrabold px-8 py-4 rounded-xl shadow-md transition-all text-xs uppercase tracking-wider">
                             <span>Continue to Step 2 →</span>
                         </button>
                     </div>

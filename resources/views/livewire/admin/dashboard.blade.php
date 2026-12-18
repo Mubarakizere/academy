@@ -15,13 +15,21 @@
             </p>
         </div>
 
-        <div class="flex items-center gap-3 relative z-10 shrink-0">
+        <div class="flex flex-wrap items-center gap-3 relative z-10 shrink-0">
             <a href="{{ route('admin.applications') }}"
                 class="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-4 py-3 rounded-2xl shadow-lg shadow-amber-500/20 transition-all duration-150">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                 </svg>
                 <span>Review Applications</span>
+            </a>
+
+            <a href="{{ route('admin.course-prices') }}"
+                class="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs px-4 py-3 rounded-2xl shadow-lg shadow-emerald-500/20 transition-all duration-150">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-4-9h6a3 3 0 010 6H9m-4 3h14" />
+                </svg>
+                <span>Courses & Prices</span>
             </a>
 
             <a href="{{ route('admin.promo-codes') }}"
@@ -129,6 +137,11 @@
 
     </div>
 
+    {{-- 2b. Booking Courses & Tuition Prices --}}
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm">
+        <livewire:admin.course-price-index :embedded="true" />
+    </div>
+
     {{-- 3. Analytics Chart & Recent Submissions Section --}}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
@@ -223,7 +236,7 @@
                                         </div>
                                     </td>
                                     <td class="py-3.5 font-semibold text-slate-700">
-                                        {{ $app->course?->title ?? 'Academy Program' }}
+                                        {{ $app->course?->name ?? 'Academy Program' }}
                                     </td>
                                     <td class="py-3.5">
                                         @if($app->promoCode)
@@ -286,7 +299,7 @@
                                 <div class="flex items-center gap-2">
                                     <span class="font-black text-sm text-slate-900 tracking-wider">{{ $code->code }}</span>
                                     <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">
-                                        {{ $code->discount_percentage ? $code->discount_percentage.'%' : '$'.$code->discount_amount }} OFF
+                                        {{ rtrim(rtrim(number_format($code->discount_percent, 2), '0'), '.') }}% OFF
                                     </span>
                                 </div>
                                 <p class="text-[10px] text-slate-500 mt-0.5">
