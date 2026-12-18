@@ -310,7 +310,7 @@
                                 </div>
                                 <p class="text-[10px] text-slate-500 mt-0.5">
                                     @if($code->isFixedPrice())
-                                        @if($code->coursePrices->isNotEmpty())
+                                        @if($code->coursePrices?->isNotEmpty())
                                             {{ $code->coursePrices->map(fn ($cp) => ($cp->course?->name ?? 'Service') . ': ' . number_format($cp->price_rwf) . ' RWF')->implode(' · ') }}
                                         @elseif($code->fixed_price !== null)
                                             Direct promo · {{ number_format($code->fixed_price) }} RWF

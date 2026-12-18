@@ -54,7 +54,7 @@
                                 <span class="inline-block bg-sky-100 text-sky-800 border border-sky-200 font-extrabold px-2 py-0.5 rounded text-[10px] uppercase mb-1.5">
                                     Fixed Service Prices
                                 </span>
-                                @forelse($promo->coursePrices as $cp)
+                                @forelse(($promo->coursePrices ?? []) as $cp)
                                     <div class="text-[11px] text-slate-800 leading-snug">
                                         <span class="font-semibold">{{ $cp->course?->name ?? 'Service #' . $cp->course_id }}:</span>
                                         <strong class="font-extrabold text-slate-950">{{ number_format($cp->price_rwf) }} RWF</strong>
@@ -174,8 +174,11 @@
                             <span class="text-rose-600 font-bold text-[11px] block bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg">{{ $message }}</span>
                         @enderror
 
+                        @php
+                            $availableCourses = $courses ?? \App\Models\Course::orderBy('id')->get();
+                        @endphp
                         <div class="space-y-2.5">
-                            @forelse($courses as $course)
+                            @forelse($availableCourses as $course)
                                 <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div class="min-w-0">
                                         <div class="flex items-center gap-2">

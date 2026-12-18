@@ -552,6 +552,39 @@ class PromoCodeFixedPriceTest extends TestCase
             ->assertSee('Fixed Price: 200,000 RWF');
     }
 
+    public function test_promo_code_blade_view_handles_missing_courses_variable_safely(): void
+    {
+        $course = Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-artistry',
+            'price_rwf' => 350000,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        $promoCodes = PromoCode::with(['influencer', 'applications', 'coursePrices.course'])->paginate(15);
+        $influencers = collect();
+
+        $html = view('livewire.admin.promo-code-index', [
+            'errors' => new \Illuminate\Support\ViewErrorBag(),
+            'promoCodes' => $promoCodes,
+            'influencers' => $influencers,
+            'showModal' => true,
+            'editingId' => null,
+            'discount_type' => PromoCode::TYPE_FIXED_PRICE,
+            'code' => '',
+            'influencer_id' => null,
+            'discount_percent' => 0,
+            'commission_percent' => 0,
+            'usage_limit' => null,
+            'is_active' => true,
+            'coursePrices' => [$course->id => ''],
+        ])->render();
+
+        $this->assertStringContainsString('Lashes Artistry Masterclass', $html);
+        $this->assertStringContainsString('350,000 RWF', $html);
+    }
+
     private function createAdmin(): User
     {
         Role::findOrCreate('admin', 'web');

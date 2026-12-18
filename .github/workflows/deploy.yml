@@ -97,7 +97,7 @@ jobs:
           EOF
           )"
 
-          rsync -rlDz --delete --no-perms --no-owner --no-group --omit-dir-times \
+          rsync -rlDz --delay-updates --delete-after --no-perms --no-owner --no-group --omit-dir-times \
             -e "$SSH_CMD" \
             --exclude='.git/' \
             --exclude='.github/' \
@@ -135,12 +135,15 @@ jobs:
               exit 1
             fi
 
-            rm -f bootstrap/cache/*.php
+            rm -f bootstrap/cache/*.php storage/framework/views/*.php
             "$PHP_BIN" artisan package:discover --ansi
             "$PHP_BIN" artisan migrate --force
             "$PHP_BIN" artisan optimize:clear
             if [ ! -e public/storage ]; then
               "$PHP_BIN" artisan storage:link || true
+            fi
+            if command -v pkill >/dev/null 2>&1; then
+              pkill -u "$(id -un)" '^lsphp' >/dev/null 2>&1 || true
             fi
           EOF
 
