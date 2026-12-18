@@ -40,3 +40,7 @@ After applying the new payment table migration, clear cached Laravel configurati
     php artisan config:clear
 
 The payment attempt and transfer references are stored per application. The browser's iframe messages update only the page; the verified payment webhook is what marks an application paid.
+
+## Automated GitHub Actions deployment
+
+Pushes to `main` trigger `.github/workflows/deploy.yml`, which runs `WeflexfyPaymentTest`, builds frontend assets, syncs to the cPanel Laravel root over SSH while preserving `.env`, `storage/`, and live SQLite databases, and runs `php artisan migrate --force` and `php artisan optimize:clear`. Store `SSH_HOST`, `SSH_PORT`, `SSH_USERNAME`, `SSH_PRIVATE_KEY`, and `DEPLOY_PATH` under **Settings → Secrets and variables → Actions → Repository secrets**.
