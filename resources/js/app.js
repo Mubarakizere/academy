@@ -2,6 +2,12 @@ import './bootstrap';
 
 import Alpine from 'alpinejs';
 
-window.Alpine = Alpine;
+const hasLivewire = Boolean(
+    window.Livewire ||
+    document.querySelector('[wire\\:id], script[data-update-uri], script[src*="livewire"]')
+);
 
-Alpine.start();
+if (!hasLivewire) {
+    window.Alpine = Alpine;
+    Alpine.start();
+}
