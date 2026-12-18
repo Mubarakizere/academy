@@ -22,9 +22,6 @@
 
 <body class="antialiased bg-slate-50/50 text-slate-900 selection:bg-yellow-400 selection:text-slate-950">
 
-    {{-- ====== NAVBAR ====== --}}
-    <x-navbar />
-
     {{-- ====== APPLICATION PAGE WRAPPER ====== --}}
     @php
         $coursesJson = $courses->map(function($c) {
@@ -37,7 +34,7 @@
         })->values();
     @endphp
 
-    <div class="bg-slate-50/50" x-data="{
+    <div class="min-h-screen flex flex-col bg-slate-50/50" x-data="{
         step: 1,
         coursesData: {{ json_encode($coursesJson) }},
         selectedCourseId: {{ $courses->first() ? $courses->first()->id : 'null' }},
@@ -303,29 +300,33 @@
             }
         });
     ">
-        {{-- ====== COMPACT PAGE HEADER (HIDDEN DURING CHECKOUT) ====== --}}
-        <section x-show="!submitted || viewState !== 'payment'" class="bg-gradient-to-b from-amber-100/50 via-amber-50/20 to-slate-50 py-4 sm:py-5 border-b border-slate-200/80">
-            <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-center sm:text-left">
-                <div>
-                    <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 font-heading tracking-tight">
-                        Apply for Upcoming Intake
-                    </h1>
-                    <p class="text-slate-600 text-xs font-medium">
-                        Select your program, campus &amp; schedule in 2 quick steps.
-                    </p>
-                </div>
-                <div class="inline-flex items-center self-center sm:self-auto gap-1.5 bg-yellow-400 text-slate-950 rounded-full px-3 py-1 font-extrabold text-[10px] uppercase tracking-wider shadow-xs shrink-0">
-                    <span class="w-1.5 h-1.5 rounded-full bg-slate-950 animate-pulse"></span>
-                    <span>Open · Kigali, Nairobi &amp; Mombasa</span>
-                </div>
-            </div>
-        </section>
+        {{-- ====== NAVBAR & COMPACT PAGE HEADER (HIDDEN DURING PAYMENT) ====== --}}
+        <div x-show="!submitted || viewState !== 'payment'">
+            <x-navbar />
 
-        <section class="py-5 sm:py-7">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <section class="bg-gradient-to-b from-amber-100/50 via-amber-50/20 to-slate-50 py-4 sm:py-5 border-b border-slate-200/80">
+                <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-center sm:text-left">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 font-heading tracking-tight">
+                            Apply for Upcoming Intake
+                        </h1>
+                        <p class="text-slate-600 text-xs font-medium">
+                            Select your program, campus &amp; schedule in 2 quick steps.
+                        </p>
+                    </div>
+                    <div class="inline-flex items-center self-center sm:self-auto gap-1.5 bg-yellow-400 text-slate-950 rounded-full px-3 py-1 font-extrabold text-[10px] uppercase tracking-wider shadow-xs shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-slate-950 animate-pulse"></span>
+                        <span>Open · Kigali, Nairobi &amp; Mombasa</span>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <section :class="submitted && viewState === 'payment' ? 'flex-1 flex items-center justify-center py-4' : 'py-5 sm:py-7 flex-1'">
+        <div :class="submitted && viewState === 'payment' ? 'w-full max-w-[505px] mx-auto px-2' : 'w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8'">
 
             {{-- STEP 3A: CLEAN WEFLEXFY PAYMENT FRAME ONLY --}}
-            <div x-show="submitted && viewState === 'payment'" x-cloak class="max-w-[505px] mx-auto">
+            <div x-show="submitted && viewState === 'payment'" x-cloak class="w-full max-w-[505px] mx-auto">
                 <div x-show="checkoutStatus === 'closed'" x-cloak class="bg-white rounded-2xl p-6 border border-slate-200 shadow-lg text-center space-y-4">
                     <p class="text-sm font-bold text-slate-900">Checkout window was closed</p>
                     <p class="text-xs text-slate-600" x-text="checkoutMessage"></p>
@@ -742,10 +743,9 @@
             </div>
         </div>
         </section>
-    </div>
 
     {{-- ====== FOOTER ====== --}}
-    <footer class="bg-slate-950 text-slate-400 py-16 border-t border-slate-800/80">
+    <footer x-show="!submitted || viewState !== 'payment'" class="bg-slate-950 text-slate-400 py-16 border-t border-slate-800/80">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
                 {{-- Brand Info --}}
@@ -807,6 +807,7 @@
             </div>
         </div>
     </footer>
+    </div>
 
 </body>
 
