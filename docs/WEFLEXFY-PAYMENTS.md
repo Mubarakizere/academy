@@ -26,7 +26,7 @@ WEFLEXFY_TRANSFER_RECIPIENT must be the academy's Weflexfy recipient phone in in
 ## Provider dashboard
 
 1. Enable card payments for the merchant account so the hosted checkout can offer cards to international applicants.
-2. Register the exact public webhook URL `https://academy.divahousebeauty.com/webhooks/weflexfy` (HTTPS, no trailing slash — trailing slashes redirect with 301 and break POST delivery).
+2. Register the exact public webhook URL `https://academy.divahousebeauty.com/weflexfy/webhook` (HTTPS, no trailing slash — trailing slashes redirect with 301 and break POST delivery). (`/webhooks/weflexfy` is also kept as an alias.)
 3. Use the app's Secret Key as WEFLEXFY_SECRET_KEY.
 4. Make sure the provider signs webhook tokens with an HMAC JWT algorithm (HS256, HS384, or HS512); the receiver verifies the JWT before processing it.
 

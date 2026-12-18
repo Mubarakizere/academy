@@ -31,6 +31,7 @@ Route::get('/verify', function () {
 Route::get('/apply', [ApplyController::class, 'index'])->name('apply');
 Route::post('/apply/validate-code', [ApplyController::class, 'validateCode'])->name('apply.validate-code');
 Route::post('/apply/submit', [ApplyController::class, 'submit'])->name('apply.submit');
+Route::post('/weflexfy/webhook', WeflexfyWebhookController::class)->name('weflexfy.webhook');
 Route::post('/webhooks/weflexfy', WeflexfyWebhookController::class)->name('webhooks.weflexfy');
 
 // Authenticated Routes

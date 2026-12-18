@@ -518,12 +518,71 @@ class WeflexfyPaymentTest extends TestCase
     public function test_webhook_route_is_exempt_from_csrf_middleware(): void
     {
         $middleware = app(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class);
-        $request = \Illuminate\Http\Request::create('https://academy.divahousebeauty.com/webhooks/weflexfy', 'POST');
-
         $method = new \ReflectionMethod($middleware, 'inExceptArray');
         $method->setAccessible(true);
 
-        $this->assertTrue($method->invoke($middleware, $request));
+        foreach ([
+            'https://academy.divahousebeauty.com/weflexfy/webhook',
+            'https://academy.divahousebeauty.com/webhooks/weflexfy',
+        ] as $url) {
+            $request = \Illuminate\Http\Request::create($url, 'POST');
+            $this->assertTrue($method->invoke($middleware, $request), "Failed CSRF exemption for {$url}");
+        }
+    }
+
+    public function test_configured_weflexfy_webhook_path_handles_payment_confirmation(): void
+    {
+        Mail::fake();
+
+        $course = Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-artistry',
+            'price_rwf' => 350000,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        $application = Application::create([
+            'reference_no' => 'DH-2026-PATH1',
+            'full_name' => 'Path Tester',
+            'email' => 'path@example.com',
+            'phone_code' => '+250',
+            'phone' => '780000009',
+            'course_id' => $course->id,
+            'location' => 'Kigali',
+            'schedule' => 'fulltime',
+            'currency' => 'RWF',
+            'original_price' => 350000,
+            'discount_amount' => 0,
+            'final_price' => 350000,
+            'payment_status' => 'pending_verification',
+            'payout_status' => 'unearned',
+        ]);
+
+        $payment = Payment::create([
+            'application_id' => $application->id,
+            'provider' => 'weflexfy',
+            'currency' => 'RWF',
+            'amount' => 350000,
+            'status' => 'pending',
+            'request_token' => 'req-path-1',
+        ]);
+
+        $jwt = $this->signJwt([
+            'paymentRef' => 'PAY-PATH-1',
+            'requestToken' => 'req-path-1',
+            'status' => 'SUCCESS',
+            'amount' => 350000,
+            'paymentMethod' => 'CARD',
+        ]);
+
+        $this->postJson('/weflexfy/webhook', [
+            'token' => $jwt,
+            'requestType' => 'payment',
+        ])->assertOk()->assertJson(['received' => true]);
+
+        $this->assertSame('succeeded', $payment->fresh()->status);
+        $this->assertSame('verified_paid', $application->fresh()->payment_status);
     }
 
     private function signJwt(array $payload, ?string $secret = null): string
