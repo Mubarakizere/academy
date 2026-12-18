@@ -98,20 +98,24 @@ jobs:
             mkdir -p "$1"
           EOF
 
-          rsync -az --delete \
+          rsync -rlDz --delete --no-perms --no-owner --no-group --omit-dir-times \
             -e "$SSH_CMD" \
             --exclude='.git/' \
             --exclude='.github/' \
             --exclude='.env' \
             --exclude='.env.*' \
+            --exclude='/.ftpquota' \
+            --exclude='/.well-known/' \
+            --exclude='/public/.well-known/' \
+            --exclude='/public_html/' \
+            --exclude='/academy.divahousebeauty.com/' \
             --exclude='/node_modules/' \
             --exclude='/storage/' \
             --exclude='/bootstrap/cache/*.php' \
             --exclude='/public/storage' \
             --exclude='/public/hot' \
-            --exclude='/database/*.sqlite' \
+            --exclude='/database/*.sqlite*' \
             --exclude='/tests/' \
-            --exclude='/.well-known/' \
             --exclude='/cgi-bin/' \
             ./ "$SSH_USERNAME@$SSH_HOST:$RESOLVED_PATH/"
 
