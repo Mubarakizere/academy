@@ -2,9 +2,15 @@
 
 namespace App\Services;
 
+use App\Mail\ApplicationPaymentConfirmedStudentMail;
+use App\Mail\CommissionVerifiedInfluencerMail;
 use App\Models\Application;
 use App\Models\Payment;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 
 class WeflexfyPaymentService
@@ -53,12 +59,8 @@ class WeflexfyPaymentService
             $request['billPhone'] = $billPhone;
         }
 
-        $response = Http::baseUrl($baseUrl)
-            ->acceptJson()
+        $response = $this->gatewayClient($baseUrl, $accessKey, 30)
             ->asJson()
-            ->withHeaders(['access_key' => $accessKey])
-            ->connectTimeout(10)
-            ->timeout(30)
             ->post('/api/v1/payment/initiate', $request);
 
         if (!$response->successful()) {
@@ -101,6 +103,203 @@ class WeflexfyPaymentService
             'iframe_url' => $iframeUrl,
             'request_token' => $requestToken,
         ];
+    }
+
+    /**
+     * Reconcile a pending checkout against Weflexfy's API in case webhooks are delayed or missed.
+     */
+    public function syncPaymentStatus(Payment $payment): string
+    {
+        if (!in_array($payment->status, ['pending', 'initiating'], true) || !$payment->request_token) {
+            return $payment->status;
+        }
+
+        $baseUrl = rtrim((string) config('services.weflexfy.base_url'), '/');
+        if (!str_starts_with($baseUrl, 'https://')) {
+            return $payment->status;
+        }
+
+        $accessKey = trim((string) config('services.weflexfy.access_key'));
+        $token = rawurlencode($payment->request_token);
+
+        try {
+            $verifyResponse = $this->gatewayClient($baseUrl, $accessKey !== '' ? $accessKey : null)
+                ->get("/api/v1/payment/verify/status/{$token}");
+        } catch (\Throwable $e) {
+            logger()->warning('Weflexfy status verification request failed.', [
+                'payment_id' => $payment->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return $payment->status;
+        }
+
+        if (!$verifyResponse->successful()) {
+            return $payment->status;
+        }
+
+        $gatewayStatus = strtoupper((string) $verifyResponse->json('status', ''));
+
+        if ($gatewayStatus === 'FAILED') {
+            $this->applyPaymentOutcome(
+                $payment,
+                'failed',
+                null,
+                null,
+                'Payment was declined or cancelled at the gateway.'
+            );
+
+            return $payment->fresh()->status;
+        }
+
+        if (!in_array($gatewayStatus, ['COMPLETED', 'SUCCESS'], true)) {
+            return $payment->status;
+        }
+
+        // Verify currency and exact tuition amount from transaction details before marking paid.
+        try {
+            $detailsResponse = $this->gatewayClient($baseUrl, $accessKey !== '' ? $accessKey : null)
+                ->get("/api/v1/payment/get/transaction/details/{$token}");
+        } catch (\Throwable $e) {
+            logger()->warning('Weflexfy transaction details check failed.', [
+                'payment_id' => $payment->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return $payment->status;
+        }
+
+        $details = $detailsResponse->successful() ? $detailsResponse->json() : null;
+        if (!is_array($details)) {
+            return $payment->status;
+        }
+
+        $detailsStatus = strtoupper((string) ($details['status'] ?? ''));
+        $currency = strtoupper((string) ($details['currency'] ?? ''));
+
+        if (
+            !in_array($detailsStatus, ['COMPLETED', 'SUCCESS'], true)
+            || $currency !== strtoupper((string) $payment->currency)
+            || !isset($details['amount'])
+            || !is_numeric($details['amount'])
+            || (int) round((float) $details['amount']) !== $payment->amount
+        ) {
+            return $payment->status;
+        }
+
+        $reference = is_string($details['paymentRef'] ?? null) && $details['paymentRef'] !== ''
+            ? $details['paymentRef']
+            : null;
+        if ($reference !== null && Payment::where('payment_reference', $reference)->whereKeyNot($payment->id)->exists()) {
+            $reference = null;
+        }
+
+        $paymentMethod = is_string($details['paymentMethod'] ?? null) && $details['paymentMethod'] !== ''
+            ? $details['paymentMethod']
+            : null;
+
+        try {
+            $this->applyPaymentOutcome($payment, 'succeeded', $reference, $paymentMethod);
+        } catch (UniqueConstraintViolationException|RuntimeException $e) {
+            if ($reference !== null) {
+                $this->applyPaymentOutcome($payment, 'succeeded', null, $paymentMethod);
+            } else {
+                logger()->warning('Weflexfy status sync update skipped due to concurrent conflict.', [
+                    'payment_id' => $payment->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $payment->fresh()->status;
+    }
+
+    /**
+     * Atomically record a confirmed or failed gateway outcome and notify recipients once on confirmation.
+     */
+    public function applyPaymentOutcome(
+        Payment $payment,
+        string $newStatus,
+        ?string $cleanReference = null,
+        ?string $cleanPaymentMethod = null,
+        ?string $failureReason = null,
+    ): void {
+        $notifyStudent = false;
+        $notifyInfluencer = false;
+
+        DB::transaction(function () use (
+            $payment,
+            $newStatus,
+            $cleanReference,
+            $cleanPaymentMethod,
+            $failureReason,
+            &$notifyStudent,
+            &$notifyInfluencer
+        ): void {
+            $lockedPayment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+
+            // A repeated or delayed failure event must never downgrade a confirmed payment.
+            if ($lockedPayment->status === 'succeeded' && $newStatus !== 'succeeded') {
+                return;
+            }
+
+            $lockedPayment->update([
+                'status' => $newStatus,
+                'payment_reference' => $cleanReference ?? $lockedPayment->payment_reference,
+                'payment_method' => $cleanPaymentMethod ?? $lockedPayment->payment_method,
+                'paid_at' => $newStatus === 'succeeded' ? ($lockedPayment->paid_at ?? now()) : $lockedPayment->paid_at,
+                'failure_reason' => $newStatus === 'failed'
+                    ? ($failureReason ?: 'Payment was declined or cancelled.')
+                    : null,
+            ]);
+
+            if ($newStatus !== 'succeeded') {
+                return;
+            }
+
+            $application = Application::whereKey($lockedPayment->application_id)->lockForUpdate()->firstOrFail();
+            if ($application->payment_status !== 'verified_paid') {
+                $application->update([
+                    'payment_status' => 'verified_paid',
+                    'payout_status' => $application->influencer_id ? 'confirmed' : 'unearned',
+                    'verified_at' => now(),
+                    'verified_by' => null,
+                ]);
+                $notifyStudent = true;
+                $notifyInfluencer = (bool) $application->influencer_id && (bool) $application->influencer?->email;
+            }
+        });
+
+        if ($notifyStudent || $notifyInfluencer) {
+            $application = $payment->application()->with('influencer')->first();
+            try {
+                if ($notifyStudent && $application?->email) {
+                    Mail::to($application->email)->send(new ApplicationPaymentConfirmedStudentMail($application));
+                }
+                if ($notifyInfluencer && $application?->influencer?->email) {
+                    Mail::to($application->influencer->email)->send(new CommissionVerifiedInfluencerMail($application, 'verified'));
+                }
+            } catch (\Throwable $e) {
+                logger()->error('Payment confirmation email failed.', [
+                    'application_reference' => $application?->reference_no,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    private function gatewayClient(string $baseUrl, ?string $accessKey = null, int $timeoutSeconds = 15): PendingRequest
+    {
+        $client = Http::baseUrl($baseUrl)
+            ->acceptJson()
+            ->connectTimeout(8)
+            ->timeout($timeoutSeconds);
+
+        if ($accessKey !== null && $accessKey !== '') {
+            $client = $client->withHeaders(['access_key' => $accessKey]);
+        }
+
+        return $client;
     }
 
     private function formatPhone(string $phoneCode, string $phone): string

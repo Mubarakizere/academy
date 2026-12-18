@@ -2,22 +2,27 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\ApplicationPaymentConfirmedStudentMail;
-use App\Mail\CommissionVerifiedInfluencerMail;
-use App\Models\Application;
 use App\Models\Payment;
+use App\Services\WeflexfyPaymentService;
 use App\Services\WeflexfyWebhookToken;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use RuntimeException;
 
 class WeflexfyWebhookController extends Controller
 {
-    public function __invoke(Request $request, WeflexfyWebhookToken $tokens): JsonResponse
+    public function health(): JsonResponse
+    {
+        return response()->json([
+            'status' => 'ok',
+            'webhook' => 'weflexfy',
+        ]);
+    }
+
+    public function __invoke(Request $request, WeflexfyWebhookToken $tokens, WeflexfyPaymentService $payments): JsonResponse
     {
         $validator = Validator::make($request->all(), [
             'token' => 'required|string',
@@ -25,6 +30,11 @@ class WeflexfyWebhookController extends Controller
         ]);
 
         if ($validator->fails()) {
+            logger()->warning('Weflexfy webhook payload rejected.', [
+                'request_type' => $request->input('requestType'),
+                'keys' => array_keys($request->all()),
+            ]);
+
             return response()->json([
                 'message' => 'Invalid webhook payload.',
                 'errors' => $validator->errors(),
@@ -35,7 +45,12 @@ class WeflexfyWebhookController extends Controller
 
         try {
             $payload = $tokens->decodeAndVerify($validated['token']);
-        } catch (RuntimeException) {
+        } catch (RuntimeException $e) {
+            logger()->warning('Weflexfy webhook signature rejected.', [
+                'request_type' => $validated['requestType'],
+                'reason' => $e->getMessage(),
+            ]);
+
             return response()->json(['message' => 'Invalid webhook signature.'], 401);
         }
 
@@ -46,6 +61,10 @@ class WeflexfyWebhookController extends Controller
 
         $payment = Payment::where('request_token', $requestToken)->first();
         if (!$payment) {
+            logger()->warning('Weflexfy webhook referenced unknown request token.', [
+                'request_type' => $validated['requestType'],
+            ]);
+
             return response()->json(['message' => 'Payment request not found.'], 404);
         }
 
@@ -53,7 +72,7 @@ class WeflexfyWebhookController extends Controller
             return $this->recordTransferUpdate($payment, $payload);
         }
 
-        return $this->recordPaymentUpdate($payment, $payload);
+        return $this->recordPaymentUpdate($payment, $payload, $payments);
     }
 
     private function recordTransferUpdate(Payment $payment, array $payload): JsonResponse
@@ -113,12 +132,13 @@ class WeflexfyWebhookController extends Controller
         return response()->json(['received' => true]);
     }
 
-    private function recordPaymentUpdate(Payment $payment, array $payload): JsonResponse
+    private function recordPaymentUpdate(Payment $payment, array $payload, WeflexfyPaymentService $payments): JsonResponse
     {
         $status = strtoupper((string) ($payload['status'] ?? ''));
         $statusMap = [
             'PENDING' => 'pending',
             'SUCCESS' => 'succeeded',
+            'COMPLETED' => 'succeeded',
             'FAILED' => 'failed',
         ];
 
@@ -163,61 +183,15 @@ class WeflexfyWebhookController extends Controller
             return response()->json(['message' => 'Payment reference is already assigned.'], 409);
         }
 
-        $notifyStudent = false;
-        $notifyInfluencer = false;
-
         try {
-            DB::transaction(function () use ($payment, $newStatus, $cleanReference, $cleanPaymentMethod, &$notifyStudent, &$notifyInfluencer): void {
-                $lockedPayment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
-
-                // A repeated or delayed failure event must never downgrade a confirmed payment.
-                if ($lockedPayment->status === 'succeeded' && $newStatus !== 'succeeded') {
-                    return;
-                }
-
-                $lockedPayment->update([
-                    'status' => $newStatus,
-                    'payment_reference' => $cleanReference ?? $lockedPayment->payment_reference,
-                    'payment_method' => $cleanPaymentMethod ?? $lockedPayment->payment_method,
-                    'paid_at' => $newStatus === 'succeeded' ? ($lockedPayment->paid_at ?? now()) : $lockedPayment->paid_at,
-                    'failure_reason' => $newStatus === 'failed' ? 'Payment was declined or cancelled.' : null,
-                ]);
-
-                if ($newStatus !== 'succeeded') {
-                    return;
-                }
-
-                $application = Application::whereKey($lockedPayment->application_id)->lockForUpdate()->firstOrFail();
-                if ($application->payment_status !== 'verified_paid') {
-                    $application->update([
-                        'payment_status' => 'verified_paid',
-                        'payout_status' => $application->influencer_id ? 'confirmed' : 'unearned',
-                        'verified_at' => now(),
-                        'verified_by' => null,
-                    ]);
-                    $notifyStudent = true;
-                    $notifyInfluencer = (bool) $application->influencer_id && (bool) $application->influencer?->email;
-                }
-            });
+            $payments->applyPaymentOutcome(
+                $payment,
+                $newStatus,
+                $cleanReference,
+                $cleanPaymentMethod
+            );
         } catch (UniqueConstraintViolationException|RuntimeException) {
             return response()->json(['message' => 'Payment reference could not be recorded.'], 409);
-        }
-
-        if ($notifyStudent || $notifyInfluencer) {
-            $application = $payment->application()->with('influencer')->first();
-            try {
-                if ($notifyStudent && $application?->email) {
-                    Mail::to($application->email)->send(new ApplicationPaymentConfirmedStudentMail($application));
-                }
-                if ($notifyInfluencer && $application?->influencer?->email) {
-                    Mail::to($application->influencer->email)->send(new CommissionVerifiedInfluencerMail($application, 'verified'));
-                }
-            } catch (\Throwable $e) {
-                logger()->error('Payment confirmation email failed.', [
-                    'application_reference' => $application?->reference_no,
-                    'error' => $e->getMessage(),
-                ]);
-            }
         }
 
         return response()->json(['received' => true]);

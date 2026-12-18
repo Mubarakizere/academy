@@ -123,10 +123,8 @@
                     window.scrollTo({ top: 180, behavior: 'smooth' });
                     return;
                 }
-                if (this.checkoutStatus === 'verifying' && this.successNotifiedAt && (Date.now() - this.successNotifiedAt) >= 8000) {
-                    this.checkoutStatus = 'paid';
-                    this.viewState = 'congratulations';
-                    window.scrollTo({ top: 180, behavior: 'smooth' });
+                if (manual && data.payment_status === 'pending') {
+                    this.checkoutMessage = 'Still awaiting final confirmation from the payment gateway. Please wait a moment and click Check Now again.';
                 }
             } catch (e) {
                 if (manual) {

@@ -211,7 +211,7 @@ class ApplyController extends Controller
         ]);
     }
 
-    public function status(Request $request, string $reference)
+    public function status(Request $request, string $reference, WeflexfyPaymentService $payments)
     {
         if (!$request->hasValidSignature(false)) {
             abort(403);
@@ -222,6 +222,17 @@ class ApplyController extends Controller
             ->firstOrFail();
 
         $latestPayment = $application->latestPayment;
+
+        if (
+            $application->payment_status !== 'verified_paid'
+            && $latestPayment
+            && in_array($latestPayment->status, ['pending', 'initiating'], true)
+            && $latestPayment->request_token
+        ) {
+            $payments->syncPaymentStatus($latestPayment);
+            $application->refresh()->load('latestPayment');
+            $latestPayment = $application->latestPayment;
+        }
 
         if ($application->payment_status === 'verified_paid') {
             $state = 'paid';
@@ -246,7 +257,20 @@ class ApplyController extends Controller
             abort(403);
         }
 
-        $application = Application::where('reference_no', $reference)->firstOrFail();
+        $application = Application::where('reference_no', $reference)
+            ->with('latestPayment')
+            ->firstOrFail();
+
+        $latestPayment = $application->latestPayment;
+        if (
+            $application->payment_status !== 'verified_paid'
+            && $latestPayment
+            && in_array($latestPayment->status, ['pending', 'initiating'], true)
+            && $latestPayment->request_token
+        ) {
+            $payments->syncPaymentStatus($latestPayment);
+            $application->refresh();
+        }
 
         if ($application->payment_status === 'verified_paid' || $application->final_price <= 0) {
             return response()->json([

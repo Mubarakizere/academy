@@ -7,6 +7,7 @@ use Livewire\WithPagination;
 use App\Models\Application;
 use App\Mail\ApplicationPaymentConfirmedStudentMail;
 use App\Mail\CommissionVerifiedInfluencerMail;
+use App\Services\WeflexfyPaymentService;
 use Illuminate\Support\Facades\Mail;
 
 class ApplicationIndex extends Component
@@ -61,6 +62,29 @@ class ApplicationIndex extends Component
         }
 
         session()->flash('success', "Payment for {$application->reference_no} ({$application->full_name}) has been verified.");
+    }
+
+    public function syncGatewayStatus(int $applicationId, WeflexfyPaymentService $payments)
+    {
+        $application = Application::with('latestPayment')->findOrFail($applicationId);
+        $payment = $application->latestPayment;
+
+        if (!$payment || !$payment->request_token) {
+            session()->flash('error', "No Weflexfy request token found for {$application->reference_no}.");
+
+            return;
+        }
+
+        $status = $payments->syncPaymentStatus($payment);
+        $application->refresh();
+
+        if ($status === 'succeeded' || $application->payment_status === 'verified_paid') {
+            session()->flash('success', "Gateway confirmed payment for {$application->reference_no} ({$application->full_name}).");
+        } elseif ($status === 'failed') {
+            session()->flash('error', "Weflexfy reported that payment for {$application->reference_no} failed or was declined.");
+        } else {
+            session()->flash('error', "Weflexfy reports {$application->reference_no} is still pending.");
+        }
     }
 
     public function openPayoutModal(int $applicationId)

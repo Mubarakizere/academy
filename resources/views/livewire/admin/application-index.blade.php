@@ -14,6 +14,11 @@
             <span>✓ {{ session('success') }}</span>
         </div>
     @endif
+    @if (session()->has('error'))
+        <div class="bg-amber-50 border border-amber-200 text-amber-900 p-4 rounded-xl text-xs font-bold flex items-center justify-between">
+            <span>{{ session('error') }}</span>
+        </div>
+    @endif
 
     {{-- Search & Filters --}}
     <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap gap-4 items-center justify-between">
@@ -163,10 +168,18 @@
                         {{-- Actions --}}
                         <td class="p-4 text-right space-y-2">
                             @if($app->payment_status === 'pending_verification')
-                                <button wire:click="verifyPayment({{ $app->id }})" wire:confirm="Are you sure student {{ $app->full_name }} has paid tuition?"
-                                    class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-lg text-[11px] uppercase transition-colors shadow-xs">
-                                    Verify Payment
-                                </button>
+                                <div class="flex flex-wrap justify-end gap-2">
+                                    @if($app->latestPayment?->request_token)
+                                        <button wire:click="syncGatewayStatus({{ $app->id }})"
+                                            class="bg-slate-900 hover:bg-slate-800 text-amber-400 font-extrabold px-3 py-1.5 rounded-lg text-[11px] uppercase transition-colors shadow-xs">
+                                            Sync Gateway
+                                        </button>
+                                    @endif
+                                    <button wire:click="verifyPayment({{ $app->id }})" wire:confirm="Are you sure student {{ $app->full_name }} has paid tuition?"
+                                        class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-lg text-[11px] uppercase transition-colors shadow-xs">
+                                        Verify Payment
+                                    </button>
+                                </div>
                             @endif
 
                             @if($app->payment_status === 'verified_paid' && $app->influencer_id && $app->payout_status !== 'transferred')

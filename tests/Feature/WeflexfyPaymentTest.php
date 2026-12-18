@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Admin\ApplicationIndex;
 use App\Mail\ApplicationConfirmationStudentMail;
 use App\Mail\ApplicationPaymentConfirmedStudentMail;
 use App\Mail\CommissionVerifiedInfluencerMail;
@@ -17,6 +18,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class WeflexfyPaymentTest extends TestCase
@@ -601,6 +604,9 @@ class WeflexfyPaymentTest extends TestCase
         ]);
 
         Http::fake([
+            'https://api.weflexfy.com/api/v1/payment/verify/status/*' => Http::response([
+                'status' => 'PENDING',
+            ], 200),
             'https://api.weflexfy.com/api/v1/payment/initiate' => Http::sequence()
                 ->push([
                     'message' => 'Payment initiated successfully',
@@ -706,6 +712,306 @@ class WeflexfyPaymentTest extends TestCase
             ->assertSee("viewState === 'failed'", false)
             ->assertSee("viewState === 'congratulations'", false)
             ->assertSee('Spam / Junk folder', false);
+    }
+
+    public function test_webhook_health_endpoints_return_ok_for_get_and_head_requests(): void
+    {
+        $this->get('/weflexfy/webhook')
+            ->assertOk()
+            ->assertJson(['status' => 'ok', 'webhook' => 'weflexfy']);
+
+        $this->head('/weflexfy/webhook')->assertOk();
+
+        $this->get('/webhooks/weflexfy')
+            ->assertOk()
+            ->assertJson(['status' => 'ok', 'webhook' => 'weflexfy']);
+
+        $this->head('/webhooks/weflexfy')->assertOk();
+    }
+
+    public function test_status_endpoint_auto_syncs_completed_weflexfy_payment_and_sends_confirmation_emails(): void
+    {
+        Mail::fake();
+        Http::preventStrayRequests();
+
+        $course = Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-artistry',
+            'price_rwf' => 350000,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        $influencer = User::factory()->create(['email' => 'partner@example.com']);
+        $promo = PromoCode::create([
+            'code' => 'SYNC10',
+            'influencer_id' => $influencer->id,
+            'discount_percent' => 10,
+            'commission_percent' => 10,
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.weflexfy.com/api/v1/payment/initiate' => Http::response([
+                'message' => 'Payment initiated successfully',
+                'status' => 'success',
+                'data' => [
+                    'requestToken' => 'sync-token-123',
+                    'amount' => '315000.00',
+                    'currency' => 'RWF',
+                    'iframeUrl' => 'https://weflexfy.com/payment/sync-token-123',
+                    'transfers' => [],
+                ],
+            ], 201),
+            'https://api.weflexfy.com/api/v1/payment/verify/status/sync-token-123' => Http::response([
+                'status' => 'COMPLETED',
+                'message' => 'Transaction status verified successfully',
+            ], 200),
+            'https://api.weflexfy.com/api/v1/payment/get/transaction/details/sync-token-123' => Http::response([
+                'status' => 'COMPLETED',
+                'amount' => '315000.00',
+                'currency' => 'RWF',
+                'billName' => 'Sync Student',
+                'billEmail' => 'sync@example.com',
+            ], 200),
+        ]);
+
+        $submit = $this->postJson(route('apply.submit'), [
+            'full_name' => 'Sync Student',
+            'email' => 'sync@example.com',
+            'phone_code' => '+250',
+            'phone' => '0788222333',
+            'course_id' => $course->id,
+            'location' => 'Kigali',
+            'schedule' => 'fulltime',
+            'promo_code' => 'SYNC10',
+        ])->assertOk();
+
+        $statusUrl = $submit->json('status_url');
+
+        $this->getJson($statusUrl)
+            ->assertOk()
+            ->assertJson([
+                'payment_status' => 'paid',
+                'iframe_url' => 'https://weflexfy.com/payment/sync-token-123',
+            ]);
+
+        $payment = Payment::where('request_token', 'sync-token-123')->firstOrFail();
+        $application = $payment->application()->firstOrFail();
+
+        $this->assertSame('succeeded', $payment->status);
+        $this->assertNotNull($payment->paid_at);
+        $this->assertSame('verified_paid', $application->payment_status);
+        $this->assertSame('confirmed', $application->payout_status);
+
+        Mail::assertSent(ApplicationPaymentConfirmedStudentMail::class, 1);
+        Mail::assertSent(CommissionVerifiedInfluencerMail::class, 1);
+
+        // Subsequent webhook carrying paymentRef/paymentMethod enriches payment without duplicating emails
+        $jwt = $this->signJwt([
+            'paymentRef' => 'PAY-LATE-1',
+            'requestToken' => 'sync-token-123',
+            'status' => 'SUCCESS',
+            'amount' => 315000,
+            'paymentMethod' => 'MOBILE_MONEY',
+        ]);
+
+        $this->postJson('/weflexfy/webhook', [
+            'token' => $jwt,
+            'requestType' => 'payment',
+        ])->assertOk();
+
+        $payment->refresh();
+        $this->assertSame('PAY-LATE-1', $payment->payment_reference);
+        $this->assertSame('MOBILE_MONEY', $payment->payment_method);
+        Mail::assertSent(ApplicationPaymentConfirmedStudentMail::class, 1);
+    }
+
+    public function test_status_sync_rejects_mismatched_amount_and_handles_failed_gateway_status(): void
+    {
+        Mail::fake();
+        Http::preventStrayRequests();
+
+        $course = Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-artistry',
+            'price_rwf' => 350000,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.weflexfy.com/api/v1/payment/initiate' => Http::response([
+                'message' => 'Payment initiated successfully',
+                'status' => 'success',
+                'data' => [
+                    'requestToken' => 'mismatch-token-1',
+                    'amount' => '350000.00',
+                    'currency' => 'RWF',
+                    'iframeUrl' => 'https://weflexfy.com/payment/mismatch-token-1',
+                    'transfers' => [],
+                ],
+            ], 201),
+            'https://api.weflexfy.com/api/v1/payment/verify/status/mismatch-token-1' => Http::sequence()
+                ->push(['status' => 'COMPLETED'], 200)
+                ->push(['status' => 'FAILED'], 200),
+            'https://api.weflexfy.com/api/v1/payment/get/transaction/details/mismatch-token-1' => Http::response([
+                'status' => 'COMPLETED',
+                'amount' => '100.00',
+                'currency' => 'RWF',
+            ], 200),
+        ]);
+
+        $submit = $this->postJson(route('apply.submit'), [
+            'full_name' => 'Guard Student',
+            'email' => 'guard@example.com',
+            'phone_code' => '+250',
+            'phone' => '0788333444',
+            'course_id' => $course->id,
+            'location' => 'Kigali',
+            'schedule' => 'fulltime',
+        ])->assertOk();
+
+        $statusUrl = $submit->json('status_url');
+
+        // Mismatched gateway amount (100 != 350000) must leave payment pending
+        $this->getJson($statusUrl)
+            ->assertOk()
+            ->assertJson(['payment_status' => 'pending']);
+
+        $this->assertSame('pending', Payment::firstOrFail()->status);
+        $this->assertSame('pending_verification', Application::firstOrFail()->payment_status);
+
+        // Next check sees FAILED -> transitions cleanly to failed state
+        $this->getJson($statusUrl)
+            ->assertOk()
+            ->assertJson(['payment_status' => 'failed']);
+
+        $this->assertSame('failed', Payment::firstOrFail()->status);
+    }
+
+    public function test_retry_endpoint_confirms_already_completed_payment_without_creating_duplicate_session(): void
+    {
+        Mail::fake();
+        Http::preventStrayRequests();
+
+        $course = Course::create([
+            'name' => 'Pro Makeup Artistry Masterclass',
+            'slug' => 'pro-makeup',
+            'price_rwf' => 450000,
+            'duration' => '6 Weeks',
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'https://api.weflexfy.com/api/v1/payment/initiate' => Http::response([
+                'message' => 'Payment initiated successfully',
+                'status' => 'success',
+                'data' => [
+                    'requestToken' => 'completed-before-retry',
+                    'amount' => '450000.00',
+                    'currency' => 'RWF',
+                    'iframeUrl' => 'https://weflexfy.com/payment/completed-before-retry',
+                    'transfers' => [],
+                ],
+            ], 201),
+            'https://api.weflexfy.com/api/v1/payment/verify/status/completed-before-retry' => Http::response([
+                'status' => 'COMPLETED',
+            ], 200),
+            'https://api.weflexfy.com/api/v1/payment/get/transaction/details/completed-before-retry' => Http::response([
+                'status' => 'COMPLETED',
+                'amount' => '450000.00',
+                'currency' => 'RWF',
+            ], 200),
+        ]);
+
+        $submit = $this->postJson(route('apply.submit'), [
+            'full_name' => 'No Double Charge',
+            'email' => 'nodouble@example.com',
+            'phone_code' => '+250',
+            'phone' => '0788444555',
+            'course_id' => $course->id,
+            'location' => 'Kigali',
+            'schedule' => 'weekend',
+        ])->assertOk();
+
+        $retryUrl = $submit->json('retry_url');
+
+        $this->postJson($retryUrl)
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'payment_status' => 'paid',
+                'iframe_url' => null,
+            ]);
+
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertSame('verified_paid', Application::firstOrFail()->payment_status);
+    }
+
+    public function test_admin_can_sync_gateway_status_for_pending_application(): void
+    {
+        Mail::fake();
+        Http::preventStrayRequests();
+
+        $role = Role::firstOrCreate(['name' => 'admin']);
+        $admin = User::factory()->create();
+        $admin->assignRole($role);
+
+        $course = Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-artistry',
+            'price_rwf' => 100,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        $application = Application::create([
+            'reference_no' => 'DH-2026-ADMIN1',
+            'full_name' => 'Admin Sync Test',
+            'email' => 'adminsync@example.com',
+            'phone_code' => '+250',
+            'phone' => '0783460925',
+            'course_id' => $course->id,
+            'location' => 'Kigali',
+            'schedule' => 'fulltime',
+            'currency' => 'RWF',
+            'original_price' => 100,
+            'discount_amount' => 0,
+            'final_price' => 100,
+            'payment_status' => 'pending_verification',
+            'payout_status' => 'unearned',
+        ]);
+
+        $payment = Payment::create([
+            'application_id' => $application->id,
+            'provider' => 'weflexfy',
+            'currency' => 'RWF',
+            'amount' => 100,
+            'status' => 'pending',
+            'request_token' => 'admin-sync-token',
+        ]);
+
+        Http::fake([
+            'https://api.weflexfy.com/api/v1/payment/verify/status/admin-sync-token' => Http::response([
+                'status' => 'COMPLETED',
+            ], 200),
+            'https://api.weflexfy.com/api/v1/payment/get/transaction/details/admin-sync-token' => Http::response([
+                'status' => 'COMPLETED',
+                'amount' => '100.00',
+                'currency' => 'RWF',
+            ], 200),
+        ]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(ApplicationIndex::class)
+            ->assertSee('Sync Gateway')
+            ->call('syncGatewayStatus', $application->id)
+            ->assertSee('Gateway confirmed payment for DH-2026-ADMIN1');
+
+        $this->assertSame('succeeded', $payment->fresh()->status);
+        $this->assertSame('verified_paid', $application->fresh()->payment_status);
     }
 
     private function signJwt(array $payload, ?string $secret = null): string
