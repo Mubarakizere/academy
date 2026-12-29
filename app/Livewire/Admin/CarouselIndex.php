@@ -115,6 +115,6 @@ class CarouselIndex extends Component
     {
         return view('livewire.admin.carousel-index', [
             'carousels' => Carousel::orderBy('order', 'asc')->paginate(10),
-        ])->layout('components.layouts.admin', ['title' => 'Hero Carousel Management']);
+        ])->layout('layouts.admin', ['header' => 'Hero Carousel']);
     }
 }
