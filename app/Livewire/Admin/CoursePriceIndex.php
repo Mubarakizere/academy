@@ -18,6 +18,8 @@ class CoursePriceIndex extends Component
     public string $description = '';
     public bool $isActive = true;
     public bool $showModal = false;
+    public ?int $deleteModalCourseId = null;
+    public string $deleteModalCourseName = '';
 
     public function create(): void
     {
@@ -98,6 +100,33 @@ class CoursePriceIndex extends Component
 
         session()->flash('course_success', "{$course->name} saved (" . number_format($course->price_rwf) . ' RWF / ' . number_format($course->price_kes) . ' KES / ' . number_format($course->price_tzs) . ' TZS).');
         $this->closeModal();
+    }
+
+    public function openDeleteModal(int $courseId): void
+    {
+        $course = Course::findOrFail($courseId);
+        $this->deleteModalCourseId = $course->id;
+        $this->deleteModalCourseName = $course->name;
+    }
+
+    public function closeDeleteModal(): void
+    {
+        $this->deleteModalCourseId = null;
+        $this->deleteModalCourseName = '';
+    }
+
+    public function confirmDelete(): void
+    {
+        if (!$this->deleteModalCourseId) {
+            return;
+        }
+
+        $course = Course::findOrFail($this->deleteModalCourseId);
+        $courseName = $course->name;
+        $course->delete();
+
+        $this->closeDeleteModal();
+        session()->flash('course_success', "{$courseName} has been deleted.");
     }
 
     private function uniqueSlug(string $name): string

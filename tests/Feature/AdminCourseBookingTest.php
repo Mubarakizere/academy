@@ -108,6 +108,17 @@ class AdminCourseBookingTest extends TestCase
             ->assertOk()
             ->assertDontSee('Luxury Lash Extensions Pro')
             ->assertSee('Bridal Nail Artistry');
+
+        // Deleting a course via confirmation modal
+        Livewire::actingAs($admin)
+            ->test(CoursePriceIndex::class)
+            ->call('openDeleteModal', $course->id)
+            ->assertSee('Delete Course')
+            ->assertSee('Luxury Lash Extensions Pro')
+            ->call('confirmDelete')
+            ->assertSee('Luxury Lash Extensions Pro has been deleted.');
+
+        $this->assertDatabaseMissing('courses', ['id' => $course->id]);
     }
 
     public function test_non_admin_cannot_access_course_prices_route(): void
