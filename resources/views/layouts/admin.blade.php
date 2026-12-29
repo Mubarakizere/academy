@@ -35,7 +35,7 @@
             sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
             sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'
         ]"
-            class="fixed inset-y-0 left-0 z-50 w-64 transition-all duration-300 ease-in-out lg:static lg:z-auto shrink-0 bg-white">
+            class="fixed inset-y-0 left-0 z-50 w-64 h-screen transition-all duration-300 ease-in-out lg:sticky lg:top-0 lg:z-auto shrink-0 bg-white">
             @include('layouts.admin-sidebar')
         </aside>
 
