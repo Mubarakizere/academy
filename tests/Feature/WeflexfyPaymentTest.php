@@ -1186,12 +1186,77 @@ class WeflexfyPaymentTest extends TestCase
 
         Livewire::test(ApplicationIndex::class)
             ->assertSee('Delete')
-            ->call('deleteApplication', $application->id)
+            ->call('openDeleteModal', $application->id)
+            ->assertSee('Delete Application')
+            ->assertSee('DH-2026-DEL001')
+            ->call('confirmDelete')
             ->assertSee('Application DH-2026-DEL001 (Delete Test Student) has been deleted.');
 
         $this->assertDatabaseMissing('applications', ['id' => $application->id]);
         $this->assertDatabaseMissing('payments', ['application_id' => $application->id]);
         $this->assertSame(0, $promo->fresh()->times_used);
+    }
+
+    public function test_admin_can_bulk_delete_applications_via_modal(): void
+    {
+        $role = Role::firstOrCreate(['name' => 'admin']);
+        $admin = User::factory()->create();
+        $admin->assignRole($role);
+
+        $course = Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-bulk-del',
+            'price_rwf' => 350000,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        $app1 = Application::create([
+            'reference_no' => 'DH-2026-BLK001',
+            'full_name' => 'Bulk Student One',
+            'email' => 'bulk1@example.com',
+            'phone_code' => '+250',
+            'phone' => '0783460921',
+            'course_id' => $course->id,
+            'location' => 'Kigali',
+            'schedule' => 'fulltime',
+            'currency' => 'RWF',
+            'original_price' => 350000,
+            'discount_amount' => 0,
+            'final_price' => 350000,
+            'payment_status' => 'pending_verification',
+            'payout_status' => 'unearned',
+        ]);
+
+        $app2 = Application::create([
+            'reference_no' => 'DH-2026-BLK002',
+            'full_name' => 'Bulk Student Two',
+            'email' => 'bulk2@example.com',
+            'phone_code' => '+254',
+            'phone' => '712345678',
+            'course_id' => $course->id,
+            'location' => 'Nairobi',
+            'schedule' => 'weekend',
+            'currency' => 'KES',
+            'original_price' => 30000,
+            'discount_amount' => 0,
+            'final_price' => 30000,
+            'payment_status' => 'pending_verification',
+            'payout_status' => 'unearned',
+        ]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(ApplicationIndex::class)
+            ->set('selectedIds', [(string) $app1->id, (string) $app2->id])
+            ->assertSee('Delete Selected (2)')
+            ->call('openBulkDeleteModal')
+            ->assertSee('Delete Selected Applications')
+            ->call('confirmBulkDelete')
+            ->assertSee('2 applications have been deleted.');
+
+        $this->assertDatabaseMissing('applications', ['id' => $app1->id]);
+        $this->assertDatabaseMissing('applications', ['id' => $app2->id]);
     }
 
     private function signJwt(array $payload, ?string $secret = null): string
