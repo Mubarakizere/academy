@@ -1,3 +1,4 @@
+<div>
 <div class="space-y-5">
 
     {{-- Flash Messages --}}
@@ -215,6 +216,7 @@
             {{ $applications->links() }}
         </div>
     </div>
+</div>
 
     {{-- PAYOUT MODAL --}}
     @if ($payoutModalAppId)
