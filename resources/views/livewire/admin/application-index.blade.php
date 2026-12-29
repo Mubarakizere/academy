@@ -173,28 +173,34 @@
                         </td>
 
                         {{-- Actions --}}
-                        <td class="p-4 text-right space-y-2">
-                            @if($app->payment_status === 'pending_verification')
-                                <div class="flex flex-wrap justify-end gap-2">
+                        <td class="p-4 text-right">
+                            <div class="flex flex-wrap justify-end gap-2">
+                                @if($app->payment_status === 'pending_verification')
                                     @if($app->latestPayment?->request_token)
                                         <button wire:click="syncGatewayStatus({{ $app->id }})"
-                                            class="bg-slate-900 hover:bg-slate-800 text-amber-400 font-extrabold px-3 py-1.5 rounded-lg text-[11px] uppercase transition-colors shadow-xs">
+                                            class="bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold px-3 py-1.5 rounded-lg text-[11px] transition-colors">
                                             Sync Gateway
                                         </button>
                                     @endif
                                     <button wire:click="verifyPayment({{ $app->id }})" wire:confirm="Are you sure student {{ $app->full_name }} has paid tuition?"
-                                        class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-lg text-[11px] uppercase transition-colors shadow-xs">
+                                        class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] transition-colors">
                                         Verify Payment
                                     </button>
-                                </div>
-                            @endif
+                                @endif
 
-                            @if($app->payment_status === 'verified_paid' && $app->influencer_id && $app->payout_status !== 'transferred')
-                                <button wire:click="openPayoutModal({{ $app->id }})"
-                                    class="bg-slate-900 hover:bg-slate-800 text-amber-400 font-extrabold px-3 py-1.5 rounded-lg text-[11px] uppercase transition-colors shadow-xs">
-                                    Record Payout
+                                @if($app->payment_status === 'verified_paid' && $app->influencer_id && $app->payout_status !== 'transferred')
+                                    <button wire:click="openPayoutModal({{ $app->id }})"
+                                        class="bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold px-3 py-1.5 rounded-lg text-[11px] transition-colors">
+                                        Record Payout
+                                    </button>
+                                @endif
+
+                                <button wire:click="deleteApplication({{ $app->id }})"
+                                    wire:confirm="Delete application {{ $app->reference_no }} ({{ $app->full_name }})? This cannot be undone."
+                                    class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold px-3 py-1.5 rounded-lg text-[11px] transition-colors">
+                                    Delete
                                 </button>
-                            @endif
+                            </div>
                         </td>
                     </tr>
                     @empty

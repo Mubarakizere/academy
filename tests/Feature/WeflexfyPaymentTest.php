@@ -1132,6 +1132,68 @@ class WeflexfyPaymentTest extends TestCase
         $this->assertSame('verified_paid', $application->fresh()->payment_status);
     }
 
+    public function test_admin_can_delete_application_and_its_payments(): void
+    {
+        $role = Role::firstOrCreate(['name' => 'admin']);
+        $admin = User::factory()->create();
+        $admin->assignRole($role);
+
+        $course = Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-delete-test',
+            'price_rwf' => 350000,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        $promo = PromoCode::create([
+            'code' => 'DEL10',
+            'discount_type' => PromoCode::TYPE_PERCENT,
+            'discount_percent' => 10,
+            'commission_percent' => 5,
+            'times_used' => 1,
+            'is_active' => true,
+        ]);
+
+        $application = Application::create([
+            'reference_no' => 'DH-2026-DEL001',
+            'full_name' => 'Delete Test Student',
+            'email' => 'deletetest@example.com',
+            'phone_code' => '+250',
+            'phone' => '0783460925',
+            'course_id' => $course->id,
+            'location' => 'Kigali',
+            'schedule' => 'fulltime',
+            'currency' => 'RWF',
+            'original_price' => 350000,
+            'discount_amount' => 35000,
+            'final_price' => 315000,
+            'promo_code_id' => $promo->id,
+            'payment_status' => 'pending_verification',
+            'payout_status' => 'unearned',
+        ]);
+
+        Payment::create([
+            'application_id' => $application->id,
+            'provider' => 'weflexfy',
+            'currency' => 'RWF',
+            'amount' => 315000,
+            'status' => 'pending',
+            'request_token' => 'del-token',
+        ]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(ApplicationIndex::class)
+            ->assertSee('Delete')
+            ->call('deleteApplication', $application->id)
+            ->assertSee('Application DH-2026-DEL001 (Delete Test Student) has been deleted.');
+
+        $this->assertDatabaseMissing('applications', ['id' => $application->id]);
+        $this->assertDatabaseMissing('payments', ['application_id' => $application->id]);
+        $this->assertSame(0, $promo->fresh()->times_used);
+    }
+
     private function signJwt(array $payload, ?string $secret = null): string
     {
         $header = $this->base64UrlEncode(json_encode(['alg' => 'HS256', 'typ' => 'JWT']));

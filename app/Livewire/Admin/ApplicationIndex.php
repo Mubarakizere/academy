@@ -8,6 +8,7 @@ use App\Models\Application;
 use App\Mail\ApplicationPaymentConfirmedStudentMail;
 use App\Mail\CommissionVerifiedInfluencerMail;
 use App\Services\WeflexfyPaymentService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 class ApplicationIndex extends Component
@@ -126,6 +127,24 @@ class ApplicationIndex extends Component
 
         session()->flash('success', "Payout transferred ref recorded for {$application->reference_no}.");
         $this->closePayoutModal();
+    }
+
+    public function deleteApplication(int $applicationId): void
+    {
+        $application = Application::with('promoCode')->findOrFail($applicationId);
+        $reference = $application->reference_no;
+        $studentName = $application->full_name;
+
+        DB::transaction(function () use ($application): void {
+            if ($application->promoCode && $application->promoCode->times_used > 0) {
+                $application->promoCode->decrement('times_used');
+            }
+
+            $application->payments()->delete();
+            $application->delete();
+        });
+
+        session()->flash('success', "Application {$reference} ({$studentName}) has been deleted.");
     }
 
     public function render()
