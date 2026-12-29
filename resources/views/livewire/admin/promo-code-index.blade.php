@@ -61,6 +61,9 @@
                                         @if($cp->price_kes !== null)
                                             <span class="text-slate-500">/ {{ number_format($cp->price_kes) }} KES</span>
                                         @endif
+                                        @if($cp->price_tzs !== null)
+                                            <span class="text-slate-500">/ {{ number_format($cp->price_tzs) }} TZS</span>
+                                        @endif
                                     </div>
                                 @empty
                                     @if($promo->fixed_price !== null)
@@ -191,27 +194,37 @@
                                             @endif
                                         </div>
                                         <span class="text-[11px] text-slate-500 block mt-0.5">
-                                            Regular Price: <strong class="text-slate-700">{{ number_format($course->price_rwf) }} RWF</strong> / <strong class="text-slate-700">{{ number_format($course->price_kes) }} KES</strong>
+                                            Regular: <strong class="text-slate-700">{{ number_format($course->price_rwf) }} RWF</strong> / <strong class="text-slate-700">{{ number_format($course->price_kes) }} KES</strong> / <strong class="text-slate-700">{{ number_format($course->price_tzs) }} TZS</strong>
                                         </span>
                                     </div>
-                                    <div class="flex flex-col sm:flex-row gap-2 sm:w-80 shrink-0">
-                                        <div class="flex-1">
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:w-96 shrink-0">
+                                        <div>
                                             <input type="number" min="0" step="1"
                                                 wire:model="coursePrices.{{ $course->id }}"
-                                                placeholder="RWF (e.g. 200000)"
+                                                placeholder="RWF"
                                                 aria-label="Promo RWF price for {{ $course->name }}"
                                                 class="w-full rounded-xl border-slate-300 p-2.5 font-bold text-xs focus:ring-sky-400 focus:border-sky-400">
                                             @error('coursePrices.' . $course->id)
                                                 <span class="text-rose-600 text-[10px] block mt-1">{{ $message }}</span>
                                             @enderror
                                         </div>
-                                        <div class="flex-1">
+                                        <div>
                                             <input type="number" min="0" step="1"
                                                 wire:model="coursePricesKes.{{ $course->id }}"
-                                                placeholder="KES (optional)"
+                                                placeholder="KES (opt)"
                                                 aria-label="Promo KES price for {{ $course->name }}"
                                                 class="w-full rounded-xl border-slate-300 p-2.5 font-bold text-xs focus:ring-sky-400 focus:border-sky-400">
                                             @error('coursePricesKes.' . $course->id)
+                                                <span class="text-rose-600 text-[10px] block mt-1">{{ $message }}</span>
+                                            @enderror
+                                        </div>
+                                        <div>
+                                            <input type="number" min="0" step="1"
+                                                wire:model="coursePricesTzs.{{ $course->id }}"
+                                                placeholder="TZS (opt)"
+                                                aria-label="Promo TZS price for {{ $course->name }}"
+                                                class="w-full rounded-xl border-slate-300 p-2.5 font-bold text-xs focus:ring-sky-400 focus:border-sky-400">
+                                            @error('coursePricesTzs.' . $course->id)
                                                 <span class="text-rose-600 text-[10px] block mt-1">{{ $message }}</span>
                                             @enderror
                                         </div>

@@ -81,6 +81,10 @@ class PromoCode extends Model
                 return $match->price_kes !== null ? (int) $match->price_kes : null;
             }
 
+            if ($currency === 'TZS') {
+                return $match->price_tzs !== null ? (int) $match->price_tzs : null;
+            }
+
             return $match->price_rwf !== null ? (int) $match->price_rwf : null;
         }
 

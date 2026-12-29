@@ -31,8 +31,10 @@
             <select wire:model.live="filterLocation" class="rounded-xl border-slate-300 text-xs font-semibold bg-slate-50 p-3">
                 <option value="">All Campuses</option>
                 <option value="Kigali">Kigali Studio (RWF)</option>
+                <option value="Rubavu">Rubavu Studio (RWF)</option>
                 <option value="Nairobi">Nairobi Hub (KES)</option>
                 <option value="Mombasa">Mombasa Hub (KES)</option>
+                <option value="Dar es Salaam">Dar es Salaam Hub (TZS)</option>
             </select>
 
             <select wire:model.live="filterStatus" class="rounded-xl border-slate-300 text-xs font-semibold bg-slate-50 p-3">

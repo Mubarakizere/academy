@@ -28,7 +28,7 @@ class ApplyController extends Controller
         $request->validate([
             'code' => 'required|string',
             'course_id' => 'required|exists:courses,id',
-            'location' => 'required|in:Kigali,Nairobi,Mombasa',
+            'location' => 'required|in:Kigali,Rubavu,Nairobi,Mombasa,Dar es Salaam',
         ]);
 
         $course = Course::findOrFail($request->course_id);
@@ -77,7 +77,7 @@ class ApplyController extends Controller
             'phone_code' => ['required', 'string', 'max:5', 'regex:/^\+[1-9][0-9]{0,3}$/'],
             'phone' => ['required', 'string', 'max:20', 'regex:/^(?=(?:.*\d){6,})[0-9+\-\s().]{6,20}$/'],
             'course_id' => 'required|exists:courses,id',
-            'location' => 'required|in:Kigali,Nairobi,Mombasa',
+            'location' => 'required|in:Kigali,Rubavu,Nairobi,Mombasa,Dar es Salaam',
             'schedule' => 'required|in:fulltime,evening,weekend',
             'experience' => 'nullable|string',
             'notes' => 'nullable|string',
@@ -308,7 +308,7 @@ class ApplyController extends Controller
                 'success' => false,
                 'payment_status' => 'manual_contact',
                 'iframe_url' => null,
-                'checkout_error' => 'Please contact our Kenya admissions team at +254 118 465 054 for local payment instructions.',
+                'checkout_error' => 'Please contact our admissions team at +254 118 465 054 or +250 780 159 059 for local payment instructions.',
             ], 422);
         }
 

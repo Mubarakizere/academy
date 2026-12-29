@@ -31,6 +31,7 @@
                 'slug' => $c->slug,
                 'price_rwf' => $c->price_rwf,
                 'price_kes' => $c->price_kes,
+                'price_tzs' => $c->price_tzs,
             ];
         })->values();
     @endphp
@@ -158,10 +159,11 @@
 
         updatePricing() {
             const isKenya = this.location === 'Nairobi' || this.location === 'Mombasa';
-            this.currency = isKenya ? 'KES' : 'RWF';
+            const isTanzania = this.location === 'Dar es Salaam';
+            this.currency = isKenya ? 'KES' : (isTanzania ? 'TZS' : 'RWF');
             this.originalPrice = this.currentCourse
-                ? (isKenya ? this.currentCourse.price_kes : this.currentCourse.price_rwf)
-                : (isKenya ? 35000 : 350000);
+                ? (isKenya ? this.currentCourse.price_kes : (isTanzania ? this.currentCourse.price_tzs : this.currentCourse.price_rwf))
+                : (isKenya ? 30000 : (isTanzania ? 650000 : 350000));
             if (!this.promoApplied) {
                 this.finalPrice = this.originalPrice;
                 this.discountAmount = 0;
@@ -338,7 +340,7 @@
                     </div>
                     <div class="inline-flex items-center self-center sm:self-auto gap-1.5 bg-yellow-400 text-slate-950 rounded-full px-3 py-1 font-extrabold text-[10px] uppercase tracking-wider shadow-xs shrink-0">
                         <span class="w-1.5 h-1.5 rounded-full bg-slate-950 animate-pulse"></span>
-                        <span>Open · Kigali, Nairobi &amp; Mombasa</span>
+                        <span>Open · Rwanda, Kenya &amp; Tanzania</span>
                     </div>
                 </div>
             </section>
@@ -526,19 +528,27 @@
                     </div>
                 </div>
 
-                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-left max-w-md mx-auto text-xs text-amber-950 leading-relaxed space-y-2.5">
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-left max-w-md mx-auto text-xs text-amber-950 leading-relaxed space-y-3">
                     <p class="font-extrabold text-sm text-slate-900">How to Complete Your Payment</p>
                     <p>
-                        Please contact our Kenya admissions team on <strong class="text-slate-900">+254 118 465 054</strong> with your Reference Number (<strong class="font-mono text-amber-700" x-text="resultData ? resultData.reference_no : ''"></strong>) so we can guide you on how to send your payment locally and confirm your seat.
+                        Please contact our admissions team on <strong class="text-slate-900">+254 118 465 054</strong> or <strong class="text-slate-900">+250 780 159 059</strong> with your Reference Number (<strong class="font-mono text-amber-700" x-text="resultData ? resultData.reference_no : ''"></strong>) so we can guide you on how to send your payment locally and confirm your seat.
                     </p>
-                    <div class="flex flex-wrap gap-2.5 pt-1">
-                        <a href="tel:+254118465054" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-4 py-2 rounded-xl text-[11px] uppercase tracking-wider">
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <a href="tel:+254118465054" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-3.5 py-2 rounded-xl text-[11px] uppercase tracking-wider">
                             Call +254 118 465 054
+                        </a>
+                        <a href="tel:+250780159059" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-3.5 py-2 rounded-xl text-[11px] uppercase tracking-wider">
+                            Call +250 780 159 059
                         </a>
                         <a :href="'https://wa.me/254118465054?text=' + encodeURIComponent('Hello Diva House Academy, I just submitted application ' + (resultData ? resultData.reference_no : '') + ' for ' + location + ' Studio (' + (resultData ? Number(resultData.final_price).toLocaleString() : 0) + ' ' + currency + '). Please guide me on how to pay.')"
                             target="_blank" rel="noopener"
-                            class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-4 py-2 rounded-xl text-[11px] uppercase tracking-wider">
-                            WhatsApp Admissions
+                            class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-3.5 py-2 rounded-xl text-[11px] uppercase tracking-wider">
+                            WhatsApp (+254)
+                        </a>
+                        <a :href="'https://wa.me/250780159059?text=' + encodeURIComponent('Hello Diva House Academy, I just submitted application ' + (resultData ? resultData.reference_no : '') + ' for ' + location + ' Studio (' + (resultData ? Number(resultData.final_price).toLocaleString() : 0) + ' ' + currency + '). Please guide me on how to pay.')"
+                            target="_blank" rel="noopener"
+                            class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-3.5 py-2 rounded-xl text-[11px] uppercase tracking-wider">
+                            WhatsApp (+250)
                         </a>
                     </div>
                 </div>
@@ -613,7 +623,7 @@
                                 </div>
                                 <div class="pt-2 flex items-center justify-between border-t border-slate-100/80">
                                     <span class="text-xs font-extrabold text-slate-900"
-                                        x-text="(location === 'Nairobi' || location === 'Mombasa') ? '{{ number_format($c->price_kes) }} KES' : '{{ number_format($c->price_rwf) }} RWF'">
+                                        x-text="(location === 'Nairobi' || location === 'Mombasa') ? '{{ number_format($c->price_kes) }} KES' : (location === 'Dar es Salaam' ? '{{ number_format($c->price_tzs) }} TZS' : '{{ number_format($c->price_rwf) }} RWF')">
                                         {{ number_format($c->price_rwf) }} RWF
                                     </span>
                                     <span class="text-[10px] font-bold text-amber-700">Studio Kit Included →</span>
@@ -632,7 +642,7 @@
                         <label class="block text-xs font-extrabold text-slate-900 uppercase tracking-wider font-heading">
                             2. Select Preferred Studio Campus *
                         </label>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                             <button type="button" @click="location = 'Kigali'; phoneCode = '+250'"
                                 :class="location === 'Kigali' ? 'bg-slate-950 text-white font-extrabold shadow-sm border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
                                 class="p-3 rounded-xl border text-left transition-all space-y-0.5">
@@ -643,14 +653,25 @@
                                 <span class="text-sm font-bold font-heading block">Kigali Studio</span>
                             </button>
 
+                            <button type="button" @click="location = 'Rubavu'; phoneCode = '+250'"
+                                :class="location === 'Rubavu' ? 'bg-slate-950 text-white font-extrabold shadow-sm border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
+                                class="p-3 rounded-xl border text-left transition-all space-y-0.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-bold text-amber-400 uppercase">Rwanda Hub</span>
+                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-1.5 py-0.5 rounded">RWF</span>
+                                </div>
+                                <span class="text-sm font-bold font-heading block">Rubavu Studio</span>
+                            </button>
+
                             <button type="button" @click="location = 'Nairobi'; phoneCode = '+254'"
                                 :class="location === 'Nairobi' ? 'bg-slate-950 text-white font-extrabold shadow-sm border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
                                 class="p-3 rounded-xl border text-left transition-all space-y-0.5">
                                 <div class="flex items-center justify-between">
                                     <span class="text-[10px] font-bold text-amber-400 uppercase">Kenya Flagship</span>
-                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-1.5 py-0.5 rounded">RWF</span>
+                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-1.5 py-0.5 rounded">KES</span>
                                 </div>
                                 <span class="text-sm font-bold font-heading block">Nairobi Hub</span>
+                                <span class="text-[10px] opacity-75 block">Bihi Towers, Moi Avenue</span>
                             </button>
 
                             <button type="button" @click="location = 'Mombasa'; phoneCode = '+254'"
@@ -658,9 +679,21 @@
                                 class="p-3 rounded-xl border text-left transition-all space-y-0.5">
                                 <div class="flex items-center justify-between">
                                     <span class="text-[10px] font-bold text-amber-400 uppercase">Kenya Coastal</span>
-                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-1.5 py-0.5 rounded">RWF</span>
+                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-1.5 py-0.5 rounded">KES</span>
                                 </div>
                                 <span class="text-sm font-bold font-heading block">Mombasa Hub</span>
+                                <span class="text-[10px] opacity-75 block">Bamburi Fisheries</span>
+                            </button>
+
+                            <button type="button" @click="location = 'Dar es Salaam'; phoneCode = '+255'"
+                                :class="location === 'Dar es Salaam' ? 'bg-slate-950 text-white font-extrabold shadow-sm border-slate-950' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 font-semibold'"
+                                class="p-3 rounded-xl border text-left transition-all space-y-0.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-bold text-amber-400 uppercase">Tanzania Hub</span>
+                                    <span class="text-[10px] bg-slate-800 text-amber-300 font-extrabold px-1.5 py-0.5 rounded">TZS</span>
+                                </div>
+                                <span class="text-sm font-bold font-heading block">Dar es Salaam Hub</span>
+                                <span class="text-[10px] opacity-75 block">Mbuyuni</span>
                             </button>
                         </div>
                     </div>
@@ -824,7 +857,7 @@
                                 </div>
 
                                 <div x-show="currency !== 'RWF'" x-cloak class="mt-2 rounded-lg bg-amber-400/10 border border-amber-400/30 px-3 py-2 text-[11px] text-amber-200 leading-relaxed">
-                                    <strong class="text-amber-300">Local Payment (Kenya):</strong> After submitting your application, please contact <strong class="text-white">+254 118 465 054</strong> for local payment instructions.
+                                    <strong class="text-amber-300" x-text="currency === 'KES' ? 'Local Payment (Kenya):' : 'Local Payment (Tanzania):'"></strong> After submitting your application, please contact <strong class="text-white">+254 118 465 054</strong> or <strong class="text-white">+250 780 159 059</strong> for local payment instructions.
                                 </div>
                             </div>
                         </div>
@@ -884,9 +917,10 @@
                 <div class="space-y-3">
                     <h4 class="text-xs font-bold text-white uppercase tracking-wider font-heading">Hub Locations</h4>
                     <ul class="space-y-2 text-xs font-medium text-slate-400">
-                        <li><strong class="text-slate-200">Rwanda:</strong> Kigali Campus</li>
-                        <li><strong class="text-slate-200">Kenya:</strong> Nairobi Flagship Campus</li>
-                        <li><strong class="text-slate-200">Kenya:</strong> Mombasa Coastal Campus</li>
+                        <li><strong class="text-slate-200">Rwanda:</strong> Kigali &amp; Rubavu Campuses</li>
+                        <li><strong class="text-slate-200">Kenya:</strong> Nairobi (Bihi Towers, Moi Avenue)</li>
+                        <li><strong class="text-slate-200">Kenya:</strong> Mombasa (Bamburi Fisheries)</li>
+                        <li><strong class="text-slate-200">Tanzania:</strong> Dar es Salaam (Mbuyuni)</li>
                     </ul>
                 </div>
 

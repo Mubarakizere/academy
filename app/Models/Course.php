@@ -15,6 +15,7 @@ class Course extends Model
         'description',
         'price_rwf',
         'price_kes',
+        'price_tzs',
         'price_usd',
         'duration',
         'is_active',
@@ -24,6 +25,7 @@ class Course extends Model
         'is_active' => 'boolean',
         'price_rwf' => 'integer',
         'price_kes' => 'integer',
+        'price_tzs' => 'integer',
         'price_usd' => 'integer',
     ];
 
@@ -33,6 +35,10 @@ class Course extends Model
             return (int) $this->price_kes;
         }
 
+        if ($location === 'Dar es Salaam') {
+            return (int) $this->price_tzs;
+        }
+
         return (int) $this->price_rwf;
     }
 
@@ -40,6 +46,10 @@ class Course extends Model
     {
         if (in_array($location, ['Nairobi', 'Mombasa'], true)) {
             return 'KES';
+        }
+
+        if ($location === 'Dar es Salaam') {
+            return 'TZS';
         }
 
         return 'RWF';

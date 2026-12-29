@@ -231,6 +231,48 @@ class WeflexfyPaymentTest extends TestCase
         Mail::assertSent(NewApplicationAdminMail::class);
     }
 
+    public function test_tanzania_location_uses_tzs_and_skips_online_gateway_for_manual_contact(): void
+    {
+        Mail::fake();
+        Http::fake();
+
+        $course = Course::create([
+            'name' => 'Lashes Artistry Masterclass',
+            'slug' => 'lashes-tz',
+            'price_rwf' => 350000,
+            'price_kes' => 30000,
+            'price_tzs' => 650000,
+            'duration' => '4 Weeks',
+            'is_active' => true,
+        ]);
+
+        $response = $this->postJson(route('apply.submit'), [
+            'full_name' => 'Neema Juma',
+            'email' => 'neema@example.com',
+            'phone_code' => '+255',
+            'phone' => '712345678',
+            'course_id' => $course->id,
+            'location' => 'Dar es Salaam',
+            'schedule' => 'fulltime',
+        ]);
+
+        $response->assertOk()->assertJson([
+            'success' => true,
+            'currency' => 'TZS',
+            'original_price' => 650000,
+            'discount_amount' => 0,
+            'final_price' => 650000,
+            'payment_status' => 'pending',
+            'payment_mode' => 'manual_contact',
+            'iframe_url' => null,
+            'checkout_error' => null,
+        ]);
+
+        Http::assertNothingSent();
+        $this->assertSame(0, Payment::count());
+        Mail::assertSent(NewApplicationAdminMail::class);
+    }
+
     public function test_zero_price_application_skips_gateway_and_marks_paid(): void
     {
         Mail::fake();
