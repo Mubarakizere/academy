@@ -882,70 +882,9 @@
         </div>
         </section>
 
-    {{-- ====== FOOTER ====== --}}
-    <footer x-show="!submitted || viewState !== 'payment'" class="bg-slate-950 text-slate-400 py-16 border-t border-slate-800/80">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
-                {{-- Brand Info --}}
-                <div class="space-y-4 md:col-span-1">
-                    <a href="{{ route('home') }}" class="flex items-center gap-3">
-                        <img src="{{ asset('images/logo.png') }}" alt="Diva House Beauty Academy Logo" class="h-10 w-auto object-contain">
-                        <div>
-                            <span class="text-base font-bold text-white font-heading">DIVA HOUSE BEAUTY ACADEMY</span>
-                            <p class="text-xs text-yellow-400 font-semibold">East Africa Regional Training Hubs</p>
-                        </div>
-                    </a>
-                    <p class="text-xs text-slate-400 leading-relaxed font-medium">
-                        Empowering aspiring beauty professionals with hands-on certification masterclasses in Lashes Artistry and Pro Makeup across Rwanda (Kigali) and Kenya (Nairobi & Mombasa).
-                    </p>
-                </div>
-
-                {{-- Quick Links --}}
-                <div class="space-y-3">
-                    <h4 class="text-xs font-bold text-white uppercase tracking-wider font-heading">Academy</h4>
-                    <ul class="space-y-2 text-xs font-medium">
-                        <li><a href="{{ route('home') }}" class="hover:text-yellow-400 transition-colors">Home</a></li>
-                        <li><a href="{{ route('courses') }}" class="hover:text-yellow-400 transition-colors">Training Courses</a></li>
-                        <li><a href="{{ route('campuses') }}" class="hover:text-yellow-400 transition-colors">Campuses (RW & KE)</a></li>
-                        <li><a href="{{ route('certifications') }}" class="hover:text-yellow-400 transition-colors">Certification</a></li>
-                        <li><a href="{{ route('apply') }}" class="hover:text-yellow-400 transition-colors">Apply for Intake</a></li>
-                        <li><a href="{{ route('login') }}" class="hover:text-yellow-400 transition-colors">Student Portal</a></li>
-                    </ul>
-                </div>
-
-                {{-- Locations --}}
-                <div class="space-y-3">
-                    <h4 class="text-xs font-bold text-white uppercase tracking-wider font-heading">Hub Locations</h4>
-                    <ul class="space-y-2 text-xs font-medium text-slate-400">
-                        <li><strong class="text-slate-200">Rwanda:</strong> Kigali &amp; Rubavu Campuses</li>
-                        <li><strong class="text-slate-200">Kenya:</strong> Nairobi (Bihi Towers, Moi Avenue)</li>
-                        <li><strong class="text-slate-200">Kenya:</strong> Mombasa (Bamburi Fisheries)</li>
-                        <li><strong class="text-slate-200">Tanzania:</strong> Dar es Salaam (Mbuyuni)</li>
-                    </ul>
-                </div>
-
-                {{-- Contact & Phone Numbers --}}
-                <div class="space-y-3">
-                    <h4 class="text-xs font-bold text-white uppercase tracking-wider font-heading">Admissions & Contact</h4>
-                    <div class="space-y-3 text-xs font-medium">
-                        <div class="flex flex-col space-y-0.5">
-                            <span class="text-slate-400 text-[11px]">Kenya Hub (Nairobi & Mombasa):</span>
-                            <a href="tel:+254118465054" class="text-yellow-400 font-bold hover:underline text-sm">+254 118 465 054</a>
-                        </div>
-                        <div class="flex flex-col space-y-0.5">
-                            <span class="text-slate-400 text-[11px]">Rwanda Hub (Kigali):</span>
-                            <a href="tel:+250780159059" class="text-yellow-400 font-bold hover:underline text-sm">+250 780 159 059</a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="pt-8 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <p class="text-xs text-slate-500 font-medium">&copy; {{ date('Y') }} Diva House Beauty Academy. All rights reserved.</p>
-                <p class="text-xs text-slate-500 font-medium">Lashes Artistry & Pro Makeup Certification Programs</p>
-            </div>
-        </div>
-    </footer>
+    <div x-show="!submitted || viewState !== 'payment'">
+        <x-footer />
+    </div>
     </div>
 
 </body>
