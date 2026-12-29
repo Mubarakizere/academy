@@ -103,7 +103,7 @@ class CertificateIndex extends Component
         if ($val) {
             $course = Course::find($val);
             if ($course) {
-                $this->course_name = $course->title;
+                $this->course_name = $course->name;
             }
         }
     }
@@ -200,7 +200,7 @@ class CertificateIndex extends Component
 
         return view('livewire.admin.certificate-index', [
             'certificates' => $query->paginate(10),
-            'courses' => Course::orderBy('title')->get(),
-        ])->layout('layouts.admin', ['header' => 'Certified Graduates Credentials Manager']);
+            'courses' => Course::orderBy('name')->get(),
+        ])->layout('layouts.admin', ['header' => 'Certificates']);
     }
 }
