@@ -61,6 +61,7 @@ class AdminCourseBookingTest extends TestCase
             ->call('edit', $course->id)
             ->set('name', 'Luxury Lash Extensions Pro')
             ->set('priceRwf', '420000')
+            ->set('priceKes', '42000')
             ->set('duration', '5 Weeks')
             ->set('description', 'Updated booking summary')
             ->call('save')
@@ -69,6 +70,7 @@ class AdminCourseBookingTest extends TestCase
         $course->refresh();
         $this->assertSame('Luxury Lash Extensions Pro', $course->name);
         $this->assertSame(420000, $course->price_rwf);
+        $this->assertSame(42000, $course->price_kes);
         $this->assertSame('5 Weeks', $course->duration);
 
         // Create a brand new course
@@ -77,6 +79,7 @@ class AdminCourseBookingTest extends TestCase
             ->call('create')
             ->set('name', 'Bridal Nail Artistry')
             ->set('priceRwf', '280000')
+            ->set('priceKes', '28000')
             ->set('duration', '3 Weeks')
             ->set('description', 'Gel polish, acrylics, and nail design.')
             ->set('isActive', true)

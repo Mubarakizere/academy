@@ -22,6 +22,7 @@ class PromoCodeIndex extends Component
     public $usage_limit = null;
     public bool $is_active = true;
     public array $coursePrices = [];
+    public array $coursePricesKes = [];
 
     public ?int $editingId = null;
     public bool $showModal = false;
@@ -34,6 +35,8 @@ class PromoCodeIndex extends Component
         'usage_limit' => 'usage limit',
         'coursePrices' => 'service prices',
         'coursePrices.*' => 'service price',
+        'coursePricesKes' => 'service KES prices',
+        'coursePricesKes.*' => 'service KES price',
     ];
 
     protected function rules(): array
@@ -53,6 +56,8 @@ class PromoCodeIndex extends Component
             'commission_percent' => $isFixedPrice ? 'nullable|numeric|min:0|max:100' : 'required|numeric|min:0|max:100',
             'coursePrices' => $isFixedPrice ? 'required|array' : 'nullable|array',
             'coursePrices.*' => $isFixedPrice ? 'nullable|integer|min:0|max:999999999' : 'nullable',
+            'coursePricesKes' => 'nullable|array',
+            'coursePricesKes.*' => $isFixedPrice ? 'nullable|integer|min:0|max:999999999' : 'nullable',
             'usage_limit' => 'nullable|integer|min:1',
             'is_active' => 'boolean',
         ];
@@ -120,17 +125,23 @@ class PromoCodeIndex extends Component
             : null;
 
         $prices = [];
+        $pricesKes = [];
         foreach ($courses as $course) {
             if ($existing->has($course->id)) {
-                $prices[$course->id] = (string) $existing->get($course->id)->price_rwf;
+                $cp = $existing->get($course->id);
+                $prices[$course->id] = (string) $cp->price_rwf;
+                $pricesKes[$course->id] = $cp->price_kes !== null ? (string) $cp->price_kes : '';
             } elseif ($legacyFixedPrice !== null) {
                 $prices[$course->id] = (string) $legacyFixedPrice;
+                $pricesKes[$course->id] = '';
             } else {
                 $prices[$course->id] = '';
+                $pricesKes[$course->id] = '';
             }
         }
 
         $this->coursePrices = $prices;
+        $this->coursePricesKes = $pricesKes;
     }
 
     private function resetForm(): void
@@ -145,6 +156,7 @@ class PromoCodeIndex extends Component
             'usage_limit',
             'is_active',
             'coursePrices',
+            'coursePricesKes',
             'editingId',
         ]);
         $this->discount_type = PromoCode::TYPE_PERCENT;
@@ -163,22 +175,35 @@ class PromoCodeIndex extends Component
 
         $validCourseIds = Course::orderBy('id')->pluck('id')->all();
         $normalizedCoursePrices = [];
+        $normalizedCoursePricesKes = [];
         foreach ($validCourseIds as $courseId) {
             $raw = $this->coursePrices[$courseId] ?? null;
             if (is_string($raw)) {
                 $raw = trim($raw);
             }
             $normalizedCoursePrices[$courseId] = ($raw === '' || $raw === null) ? null : $raw;
+
+            $rawKes = $this->coursePricesKes[$courseId] ?? null;
+            if (is_string($rawKes)) {
+                $rawKes = trim($rawKes);
+            }
+            $normalizedCoursePricesKes[$courseId] = ($rawKes === '' || $rawKes === null) ? null : $rawKes;
         }
         $this->coursePrices = $normalizedCoursePrices;
+        $this->coursePricesKes = $normalizedCoursePricesKes;
 
         $validated = $this->validate();
 
         $isFixedPrice = $validated['discount_type'] === PromoCode::TYPE_FIXED_PRICE;
         $configuredPrices = collect();
+        $configuredPricesKes = collect();
 
         if ($isFixedPrice) {
             $configuredPrices = collect($validated['coursePrices'] ?? [])
+                ->filter(fn ($price) => $price !== null && $price !== '')
+                ->map(fn ($price) => (int) $price);
+
+            $configuredPricesKes = collect($validated['coursePricesKes'] ?? [])
                 ->filter(fn ($price) => $price !== null && $price !== '')
                 ->map(fn ($price) => (int) $price);
 
@@ -201,7 +226,7 @@ class PromoCodeIndex extends Component
             'is_active' => (bool) $validated['is_active'],
         ];
 
-        DB::transaction(function () use ($attributes, $isFixedPrice, $configuredPrices, $codeUpper): void {
+        DB::transaction(function () use ($attributes, $isFixedPrice, $configuredPrices, $configuredPricesKes, $codeUpper): void {
             if ($this->editingId) {
                 $promo = PromoCode::findOrFail($this->editingId);
                 $promo->update($attributes);
@@ -218,6 +243,7 @@ class PromoCodeIndex extends Component
                     $promo->coursePrices()->create([
                         'course_id' => (int) $courseId,
                         'price_rwf' => (int) $priceRwf,
+                        'price_kes' => $configuredPricesKes->get($courseId),
                     ]);
                 }
             }

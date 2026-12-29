@@ -30,7 +30,8 @@ class ApplicationPaymentConfirmedStudentMail extends Mailable
         $reference = e($this->application->reference_no);
         $courseName = e($this->application->course ? $this->application->course->name : 'Beauty Program');
         $location = e($this->application->location);
-        $amount = number_format($this->application->final_price) . ' RWF';
+        $currency = $this->application->currency ?: 'RWF';
+        $amount = number_format($this->application->final_price) . " {$currency}";
 
         return new Content(
             htmlString: "

@@ -29,10 +29,10 @@
 
         <div class="flex flex-wrap items-center gap-3">
             <select wire:model.live="filterLocation" class="rounded-xl border-slate-300 text-xs font-semibold bg-slate-50 p-3">
-                <option value="">All Campuses (RWF)</option>
+                <option value="">All Campuses</option>
                 <option value="Kigali">Kigali Studio (RWF)</option>
-                <option value="Nairobi">Nairobi Hub (RWF)</option>
-                <option value="Mombasa">Mombasa Hub (RWF)</option>
+                <option value="Nairobi">Nairobi Hub (KES)</option>
+                <option value="Mombasa">Mombasa Hub (KES)</option>
             </select>
 
             <select wire:model.live="filterStatus" class="rounded-xl border-slate-300 text-xs font-semibold bg-slate-50 p-3">

@@ -12,6 +12,7 @@ class CoursePriceIndex extends Component
     public ?int $editingId = null;
     public string $name = '';
     public string $priceRwf = '';
+    public string $priceKes = '';
     public string $duration = '4 Weeks';
     public string $description = '';
     public bool $isActive = true;
@@ -23,6 +24,7 @@ class CoursePriceIndex extends Component
         $this->editingId = null;
         $this->name = '';
         $this->priceRwf = '';
+        $this->priceKes = '';
         $this->duration = '4 Weeks';
         $this->description = '';
         $this->isActive = true;
@@ -36,6 +38,7 @@ class CoursePriceIndex extends Component
         $this->editingId = $course->id;
         $this->name = $course->name;
         $this->priceRwf = (string) $course->price_rwf;
+        $this->priceKes = (string) $course->price_kes;
         $this->duration = (string) ($course->duration ?? '4 Weeks');
         $this->description = (string) ($course->description ?? '');
         $this->isActive = (bool) $course->is_active;
@@ -53,7 +56,7 @@ class CoursePriceIndex extends Component
 
     public function closeModal(): void
     {
-        $this->reset(['editingId', 'name', 'priceRwf', 'duration', 'description', 'isActive', 'showModal']);
+        $this->reset(['editingId', 'name', 'priceRwf', 'priceKes', 'duration', 'description', 'isActive', 'showModal']);
         $this->duration = '4 Weeks';
         $this->isActive = true;
         $this->resetValidation();
@@ -65,6 +68,7 @@ class CoursePriceIndex extends Component
             'editingId' => 'nullable|exists:courses,id',
             'name' => 'required|string|max:120',
             'priceRwf' => 'required|integer|min:1|max:999999999',
+            'priceKes' => 'required|integer|min:1|max:999999999',
             'duration' => 'required|string|max:60',
             'description' => 'nullable|string|max:500',
             'isActive' => 'boolean',
@@ -73,6 +77,7 @@ class CoursePriceIndex extends Component
         $attributes = [
             'name' => trim($validated['name']),
             'price_rwf' => (int) $validated['priceRwf'],
+            'price_kes' => (int) $validated['priceKes'],
             'duration' => trim($validated['duration']),
             'description' => trim((string) ($validated['description'] ?? '')) ?: null,
             'is_active' => (bool) $validated['isActive'],
@@ -86,7 +91,7 @@ class CoursePriceIndex extends Component
             $course = Course::create($attributes);
         }
 
-        session()->flash('course_success', "{$course->name} saved (" . number_format($course->price_rwf) . ' RWF).');
+        session()->flash('course_success', "{$course->name} saved (" . number_format($course->price_rwf) . ' RWF / ' . number_format($course->price_kes) . ' KES).');
         $this->closeModal();
     }
 

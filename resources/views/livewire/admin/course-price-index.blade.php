@@ -57,7 +57,8 @@
                                 @endif
                             </td>
                             <td class="px-5 py-4 whitespace-nowrap text-sm font-black text-amber-700">
-                                {{ number_format($course->price_rwf) }} RWF
+                                <div>{{ number_format($course->price_rwf) }} RWF</div>
+                                <div class="text-xs font-bold text-slate-600 mt-0.5">{{ number_format($course->price_kes) }} KES</div>
                             </td>
                             <td class="px-5 py-4 whitespace-nowrap">
                                 <button type="button" wire:click="toggleActive({{ $course->id }})"
@@ -108,12 +109,19 @@
                         @error('name') <span class="mt-1 block text-xs text-rose-600">{{ $message }}</span> @enderror
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
-                            <label for="course-price-rwf" class="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">Booking Price (RWF) *</label>
+                            <label for="course-price-rwf" class="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">Rwanda Price (RWF) *</label>
                             <input id="course-price-rwf" type="number" min="1" step="1" wire:model="priceRwf" placeholder="350000"
                                 class="w-full rounded-xl border-slate-300 text-sm font-bold focus:border-amber-400 focus:ring-amber-400" required>
                             @error('priceRwf') <span class="mt-1 block text-xs text-rose-600">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label for="course-price-kes" class="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">Kenya Price (KES) *</label>
+                            <input id="course-price-kes" type="number" min="1" step="1" wire:model="priceKes" placeholder="35000"
+                                class="w-full rounded-xl border-slate-300 text-sm font-bold focus:border-amber-400 focus:ring-amber-400" required>
+                            @error('priceKes') <span class="mt-1 block text-xs text-rose-600">{{ $message }}</span> @enderror
                         </div>
 
                         <div>

@@ -271,7 +271,7 @@ class PromoCodeFixedPriceTest extends TestCase
         $this->postJson(route('apply.validate-code'), [
             'code' => 'SPECIAL26',
             'course_id' => $makeup->id,
-            'location' => 'Nairobi',
+            'location' => 'Kigali',
         ])->assertOk()->assertJson([
             'valid' => true,
             'discount_type' => PromoCode::TYPE_FIXED_PRICE,
@@ -288,7 +288,7 @@ class PromoCodeFixedPriceTest extends TestCase
             'location' => 'Kigali',
         ])->assertStatus(422)->assertJson([
             'valid' => false,
-            'message' => 'This promo code does not apply to the selected program.',
+            'message' => 'This promo code does not apply to the selected program in this location.',
         ]);
 
         $this->postJson(route('apply.validate-code'), [

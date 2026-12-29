@@ -54,14 +54,15 @@ class PromoCode extends Model
     }
 
     /**
-     * Resolve the fixed RWF price configured for a specific course (service), if any.
+     * Resolve the fixed price configured for a specific course (service) and currency, if any.
      */
-    public function getFixedPriceForCourse(?int $courseId): ?int
+    public function getFixedPriceForCourse(?int $courseId, string $currency = 'RWF'): ?int
     {
         if (!$this->isFixedPrice()) {
             return null;
         }
 
+        $currency = strtoupper($currency);
         $coursePrices = $this->relationLoaded('coursePrices')
             ? $this->coursePrices
             : $this->coursePrices()->get();
@@ -72,8 +73,19 @@ class PromoCode extends Model
             }
 
             $match = $coursePrices->firstWhere('course_id', $courseId);
+            if ($match === null) {
+                return null;
+            }
 
-            return $match !== null ? (int) $match->price_rwf : null;
+            if ($currency === 'KES') {
+                return $match->price_kes !== null ? (int) $match->price_kes : null;
+            }
+
+            return $match->price_rwf !== null ? (int) $match->price_rwf : null;
+        }
+
+        if ($currency !== 'RWF') {
+            return null;
         }
 
         return $this->fixed_price !== null ? (int) $this->fixed_price : null;
@@ -84,12 +96,12 @@ class PromoCode extends Model
      *
      * @return array{original_price: int, discount_amount: int, final_price: int, discount_type: string, discount_percent: float, fixed_price: int|null}
      */
-    public function calculatePricing(int $originalPrice, ?int $courseId = null): array
+    public function calculatePricing(int $originalPrice, ?int $courseId = null, string $currency = 'RWF'): array
     {
         $originalPrice = max(0, $originalPrice);
 
         if ($this->isFixedPrice()) {
-            $setPrice = $this->getFixedPriceForCourse($courseId);
+            $setPrice = $this->getFixedPriceForCourse($courseId, $currency);
             if ($setPrice === null) {
                 return [
                     'original_price' => $originalPrice,
@@ -166,14 +178,14 @@ class PromoCode extends Model
         return true;
     }
 
-    public function isValidForCourse(?int $courseId): bool
+    public function isValidForCourse(?int $courseId, string $currency = 'RWF'): bool
     {
         if (!$this->isValid()) {
             return false;
         }
 
         if ($this->isFixedPrice()) {
-            return $this->getFixedPriceForCourse($courseId) !== null;
+            return $this->getFixedPriceForCourse($courseId, $currency) !== null;
         }
 
         return true;

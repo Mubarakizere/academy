@@ -46,14 +46,14 @@ class ApplyController extends Controller
             ], 422);
         }
 
-        if (!$promoCode->isValidForCourse($course->id)) {
+        if (!$promoCode->isValidForCourse($course->id, $currency)) {
             return response()->json([
                 'valid' => false,
-                'message' => 'This promo code does not apply to the selected program.',
+                'message' => 'This promo code does not apply to the selected program in this location.',
             ], 422);
         }
 
-        $pricing = $promoCode->calculatePricing($originalPrice, $course->id);
+        $pricing = $promoCode->calculatePricing($originalPrice, $course->id, $currency);
 
         return response()->json([
             'valid' => true,
@@ -99,9 +99,9 @@ class ApplyController extends Controller
             $codeStr = strtoupper(trim($validated['promo_code']));
             $candidatePromo = PromoCode::with('coursePrices')->where('code', $codeStr)->first();
 
-            if ($candidatePromo && $candidatePromo->isValidForCourse($course->id)) {
+            if ($candidatePromo && $candidatePromo->isValidForCourse($course->id, $currency)) {
                 $promoCodeObj = $candidatePromo;
-                $pricing = $promoCodeObj->calculatePricing($originalPrice, $course->id);
+                $pricing = $promoCodeObj->calculatePricing($originalPrice, $course->id, $currency);
                 $discountAmount = $pricing['discount_amount'];
                 $finalPrice = $pricing['final_price'];
 
@@ -143,31 +143,40 @@ class ApplyController extends Controller
 
         $iframeUrl = null;
         $checkoutError = null;
+        $requiresOnlineCheckout = ($currency === 'RWF');
 
         if ($application->final_price > 0) {
-            $payment = null;
+            if ($requiresOnlineCheckout) {
+                $payment = null;
 
-            try {
-                $payment = Payment::create([
-                    'application_id' => $application->id,
-                    'provider' => 'weflexfy',
-                    'currency' => 'RWF',
-                    'amount' => $application->final_price,
-                    'status' => 'initiating',
-                ]);
-                $checkout = $payments->initiate($application, $payment);
-                $iframeUrl = $checkout['iframe_url'];
-            } catch (\Throwable $e) {
-                $payment?->update([
-                    'status' => 'failed',
-                    'failure_reason' => 'Checkout could not be initiated.',
-                ]);
-                $checkoutError = 'Online checkout could not start. Admissions will contact you to help complete payment.';
-                logger()->error('WeFlexfy checkout initiation failed.', [
-                    'application_reference' => $application->reference_no,
-                    'payment_id' => $payment?->id,
-                    'error' => $e->getMessage(),
-                ]);
+                try {
+                    $payment = Payment::create([
+                        'application_id' => $application->id,
+                        'provider' => 'weflexfy',
+                        'currency' => 'RWF',
+                        'amount' => $application->final_price,
+                        'status' => 'initiating',
+                    ]);
+                    $checkout = $payments->initiate($application, $payment);
+                    $iframeUrl = $checkout['iframe_url'];
+                } catch (\Throwable $e) {
+                    $payment?->update([
+                        'status' => 'failed',
+                        'failure_reason' => 'Checkout could not be initiated.',
+                    ]);
+                    $checkoutError = 'Online checkout could not start. Admissions will contact you to help complete payment.';
+                    logger()->error('WeFlexfy checkout initiation failed.', [
+                        'application_reference' => $application->reference_no,
+                        'payment_id' => $payment?->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            } else {
+                $payments->sendMailSafely(
+                    fn () => Mail::to(config('mail.from.address', 'admissions@divahouse.com'))->send(new NewApplicationAdminMail($application)),
+                    'admin notification (manual local payment)',
+                    $refNo
+                );
             }
         } else {
             $application->update([
@@ -216,6 +225,7 @@ class ApplyController extends Controller
             'discount_amount' => $application->discount_amount,
             'final_price' => $application->final_price,
             'payment_status' => $application->payment_status === 'verified_paid' ? 'paid' : 'pending',
+            'payment_mode' => $requiresOnlineCheckout ? 'online' : 'manual_contact',
             'iframe_url' => $iframeUrl,
             'checkout_error' => $checkoutError,
             'status_url' => $statusUrl,
@@ -291,6 +301,15 @@ class ApplyController extends Controller
                 'iframe_url' => null,
                 'checkout_error' => null,
             ]);
+        }
+
+        if ($application->currency !== 'RWF') {
+            return response()->json([
+                'success' => false,
+                'payment_status' => 'manual_contact',
+                'iframe_url' => null,
+                'checkout_error' => 'Please contact our Kenya admissions team at +254 118 465 054 for local payment instructions.',
+            ], 422);
         }
 
         $payment = null;

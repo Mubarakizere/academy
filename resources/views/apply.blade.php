@@ -30,6 +30,7 @@
                 'name' => $c->name,
                 'slug' => $c->slug,
                 'price_rwf' => $c->price_rwf,
+                'price_kes' => $c->price_kes,
             ];
         })->values();
     @endphp
@@ -156,8 +157,11 @@
         },
 
         updatePricing() {
-            this.currency = 'RWF';
-            this.originalPrice = this.currentCourse ? this.currentCourse.price_rwf : 350000;
+            const isKenya = this.location === 'Nairobi' || this.location === 'Mombasa';
+            this.currency = isKenya ? 'KES' : 'RWF';
+            this.originalPrice = this.currentCourse
+                ? (isKenya ? this.currentCourse.price_kes : this.currentCourse.price_rwf)
+                : (isKenya ? 35000 : 350000);
             if (!this.promoApplied) {
                 this.finalPrice = this.originalPrice;
                 this.discountAmount = 0;
@@ -254,6 +258,10 @@
                     if (Number(data.final_price) === 0 || data.payment_status === 'paid') {
                         this.checkoutStatus = 'paid';
                         this.viewState = 'congratulations';
+                    } else if (data.payment_mode === 'manual_contact') {
+                        this.checkoutStatus = 'manual_contact';
+                        this.checkoutMessage = '';
+                        this.viewState = 'manual_contact';
                     } else if (data.iframe_url) {
                         this.checkoutStatus = 'waiting';
                         this.checkoutMessage = '';
@@ -470,6 +478,78 @@
                 </div>
             </div>
 
+            {{-- STEP 3D: MANUAL LOCAL PAYMENT INSTRUCTIONS (NON-RWANDA) --}}
+            <div x-show="submitted && viewState === 'manual_contact'" x-cloak class="bg-white rounded-3xl p-8 sm:p-12 border border-amber-200 shadow-xl text-center space-y-6">
+                <div class="w-20 h-20 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto text-3xl font-extrabold shadow-inner">
+                    ✓
+                </div>
+                <div class="space-y-2">
+                    <span class="text-xs font-extrabold uppercase tracking-widest bg-amber-50 text-amber-800 px-3 py-1 rounded-full border border-amber-200">
+                        Application Received · Local Payment
+                    </span>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 font-heading">
+                        Thank you, <span x-text="fullName"></span>!
+                    </h2>
+                    <p class="text-slate-600 text-sm sm:text-base max-w-lg mx-auto font-medium leading-relaxed">
+                        Your application <strong class="text-amber-600" x-text="resultData ? resultData.reference_no : ''"></strong> for <strong class="text-slate-900" x-text="location + ' Studio'"></strong> has been saved.
+                    </p>
+                </div>
+
+                <div class="bg-slate-50 rounded-2xl p-6 border border-slate-200/80 text-left max-w-md mx-auto space-y-3 text-xs">
+                    <div class="flex justify-between border-b border-slate-200/60 pb-2">
+                        <span class="text-slate-500 font-semibold">Reference Number:</span>
+                        <strong class="text-amber-600 font-bold font-mono" x-text="resultData ? resultData.reference_no : ''"></strong>
+                    </div>
+                    <div class="flex justify-between border-b border-slate-200/60 pb-2">
+                        <span class="text-slate-500 font-semibold">Program:</span>
+                        <strong class="text-slate-900 font-bold" x-text="currentCourse ? currentCourse.name : ''"></strong>
+                    </div>
+                    <div class="flex justify-between border-b border-slate-200/60 pb-2">
+                        <span class="text-slate-500 font-semibold">Campus Location:</span>
+                        <strong class="text-slate-900 font-bold" x-text="location + ' Studio'"></strong>
+                    </div>
+                    <div class="pt-2 border-t border-slate-200 space-y-1.5">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500 font-semibold">Original Tuition:</span>
+                            <span class="text-slate-900 font-bold" x-text="(resultData ? Number(resultData.original_price).toLocaleString() : 0) + ' ' + currency"></span>
+                        </div>
+                        <template x-if="resultData && resultData.discount_amount > 0">
+                            <div class="flex justify-between text-emerald-600">
+                                <span class="font-semibold">Promo Discount Applied:</span>
+                                <span class="font-bold" x-text="'- ' + Number(resultData.discount_amount).toLocaleString() + ' ' + currency"></span>
+                            </div>
+                        </template>
+                        <div class="flex justify-between pt-1 text-sm border-t border-slate-200">
+                            <span class="text-slate-900 font-extrabold">Total Tuition Due:</span>
+                            <strong class="text-amber-700 font-extrabold" x-text="(resultData ? Number(resultData.final_price).toLocaleString() : 0) + ' ' + currency"></strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-left max-w-md mx-auto text-xs text-amber-950 leading-relaxed space-y-2.5">
+                    <p class="font-extrabold text-sm text-slate-900">How to Complete Your Payment</p>
+                    <p>
+                        Please contact our Kenya admissions team on <strong class="text-slate-900">+254 118 465 054</strong> with your Reference Number (<strong class="font-mono text-amber-700" x-text="resultData ? resultData.reference_no : ''"></strong>) so we can guide you on how to send your payment locally and confirm your seat.
+                    </p>
+                    <div class="flex flex-wrap gap-2.5 pt-1">
+                        <a href="tel:+254118465054" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-4 py-2 rounded-xl text-[11px] uppercase tracking-wider">
+                            Call +254 118 465 054
+                        </a>
+                        <a :href="'https://wa.me/254118465054?text=' + encodeURIComponent('Hello Diva House Academy, I just submitted application ' + (resultData ? resultData.reference_no : '') + ' for ' + location + ' Studio (' + (resultData ? Number(resultData.final_price).toLocaleString() : 0) + ' ' + currency + '). Please guide me on how to pay.')"
+                            target="_blank" rel="noopener"
+                            class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-4 py-2 rounded-xl text-[11px] uppercase tracking-wider">
+                            WhatsApp Admissions
+                        </a>
+                    </div>
+                </div>
+
+                <div class="pt-2 flex flex-wrap justify-center gap-4">
+                    <a href="{{ route('home') }}" class="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-900 font-extrabold px-8 py-3.5 rounded-xl text-xs uppercase tracking-wider">
+                        Return to Homepage
+                    </a>
+                </div>
+            </div>
+
             {{-- MAIN FORM CONTAINER --}}
             <div x-show="!submitted" class="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-lg p-5 sm:p-7 space-y-5">
                 
@@ -532,7 +612,8 @@
                                     @endif
                                 </div>
                                 <div class="pt-2 flex items-center justify-between border-t border-slate-100/80">
-                                    <span class="text-xs font-extrabold text-slate-900">
+                                    <span class="text-xs font-extrabold text-slate-900"
+                                        x-text="(location === 'Nairobi' || location === 'Mombasa') ? '{{ number_format($c->price_kes) }} KES' : '{{ number_format($c->price_rwf) }} RWF'">
                                         {{ number_format($c->price_rwf) }} RWF
                                     </span>
                                     <span class="text-[10px] font-bold text-amber-700">Studio Kit Included →</span>
@@ -740,6 +821,10 @@
                                 <div class="flex justify-between items-center pt-3 border-t border-slate-800 text-sm sm:text-base">
                                     <span class="font-bold text-white">Final Payable Tuition:</span>
                                     <strong class="text-yellow-400 font-extrabold font-heading text-lg sm:text-xl" x-text="Number(finalPrice).toLocaleString() + ' ' + currency"></strong>
+                                </div>
+
+                                <div x-show="currency !== 'RWF'" x-cloak class="mt-2 rounded-lg bg-amber-400/10 border border-amber-400/30 px-3 py-2 text-[11px] text-amber-200 leading-relaxed">
+                                    <strong class="text-amber-300">Local Payment (Kenya):</strong> After submitting your application, please contact <strong class="text-white">+254 118 465 054</strong> for local payment instructions.
                                 </div>
                             </div>
                         </div>

@@ -143,12 +143,12 @@ class WeflexfyPaymentTest extends TestCase
         ]);
 
         $response = $this->postJson(route('apply.submit'), [
-            'full_name' => 'Amina Wanjiku',
+            'full_name' => 'Amina Uwimana',
             'email' => 'amina@example.com',
-            'phone_code' => '+254',
-            'phone' => '712345678',
+            'phone_code' => '+250',
+            'phone' => '781234567',
             'course_id' => $course->id,
-            'location' => 'Nairobi',
+            'location' => 'Kigali',
             'schedule' => 'weekend',
         ]);
 
@@ -162,6 +162,73 @@ class WeflexfyPaymentTest extends TestCase
         $this->assertSame('failed', Payment::firstOrFail()->status);
         $this->assertSame('pending_verification', Application::firstOrFail()->payment_status);
         Mail::assertNothingSent();
+    }
+
+    public function test_non_rwanda_location_uses_kes_and_skips_online_gateway_for_manual_contact(): void
+    {
+        Mail::fake();
+        Http::fake();
+
+        $course = Course::create([
+            'name' => 'Pro Makeup Artistry Masterclass',
+            'slug' => 'pro-makeup-ke',
+            'price_rwf' => 450000,
+            'price_kes' => 45000,
+            'duration' => '6 Weeks',
+            'is_active' => true,
+        ]);
+
+        $promo = PromoCode::create([
+            'code' => 'KENYA10',
+            'discount_type' => PromoCode::TYPE_PERCENT,
+            'discount_percent' => 10,
+            'commission_percent' => 5,
+            'is_active' => true,
+        ]);
+
+        $this->postJson(route('apply.validate-code'), [
+            'code' => 'KENYA10',
+            'course_id' => $course->id,
+            'location' => 'Nairobi',
+        ])->assertOk()->assertJson([
+            'valid' => true,
+            'currency' => 'KES',
+            'original_price' => 45000,
+            'discount_amount' => 4500,
+            'final_price' => 40500,
+        ]);
+
+        $response = $this->postJson(route('apply.submit'), [
+            'full_name' => 'Amina Wanjiku',
+            'email' => 'amina@example.com',
+            'phone_code' => '+254',
+            'phone' => '712345678',
+            'course_id' => $course->id,
+            'location' => 'Nairobi',
+            'schedule' => 'weekend',
+            'promo_code' => 'KENYA10',
+        ]);
+
+        $response->assertOk()->assertJson([
+            'success' => true,
+            'currency' => 'KES',
+            'original_price' => 45000,
+            'discount_amount' => 4500,
+            'final_price' => 40500,
+            'payment_status' => 'pending',
+            'payment_mode' => 'manual_contact',
+            'iframe_url' => null,
+            'checkout_error' => null,
+        ]);
+
+        Http::assertNothingSent();
+        $this->assertSame(0, Payment::count());
+
+        $application = Application::firstOrFail();
+        $this->assertSame('KES', $application->currency);
+        $this->assertSame(40500, $application->final_price);
+        $this->assertSame('pending_verification', $application->payment_status);
+        Mail::assertSent(NewApplicationAdminMail::class);
     }
 
     public function test_zero_price_application_skips_gateway_and_marks_paid(): void

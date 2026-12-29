@@ -13,10 +13,12 @@ class PromoCodeCoursePrice extends Model
         'promo_code_id',
         'course_id',
         'price_rwf',
+        'price_kes',
     ];
 
     protected $casts = [
         'price_rwf' => 'integer',
+        'price_kes' => 'integer',
     ];
 
     public function promoCode()
