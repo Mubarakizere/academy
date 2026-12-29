@@ -27,6 +27,8 @@ class PromoCodeIndex extends Component
 
     public ?int $editingId = null;
     public bool $showModal = false;
+    public ?int $deleteModalPromoId = null;
+    public string $deleteModalPromoCode = '';
 
     protected array $validationAttributes = [
         'code' => 'promo code',
@@ -284,6 +286,33 @@ class PromoCodeIndex extends Component
         session()->flash('success', "Promo code {$promo->code} active status toggled.");
     }
 
+    public function openDeleteModal(int $id): void
+    {
+        $promo = PromoCode::findOrFail($id);
+        $this->deleteModalPromoId = $promo->id;
+        $this->deleteModalPromoCode = $promo->code;
+    }
+
+    public function closeDeleteModal(): void
+    {
+        $this->deleteModalPromoId = null;
+        $this->deleteModalPromoCode = '';
+    }
+
+    public function confirmDelete(): void
+    {
+        if (!$this->deleteModalPromoId) {
+            return;
+        }
+
+        $promo = PromoCode::findOrFail($this->deleteModalPromoId);
+        $code = $promo->code;
+        $promo->delete();
+
+        $this->closeDeleteModal();
+        session()->flash('success', "Promo code {$code} has been deleted.");
+    }
+
     public function render()
     {
         $promoCodes = PromoCode::with(['influencer', 'applications', 'coursePrices.course'])
@@ -294,6 +323,6 @@ class PromoCodeIndex extends Component
         $courses = Course::orderBy('id')->get();
 
         return view('livewire.admin.promo-code-index', compact('promoCodes', 'influencers', 'courses'))
-            ->layout('layouts.admin', ['header' => 'Promo Codes & Influencer Commissions']);
+            ->layout('layouts.admin', ['header' => 'Promo Codes']);
     }
 }
