@@ -126,6 +126,6 @@ class ReviewIndex extends Component
     {
         return view('livewire.admin.review-index', [
             'reviews' => Review::orderBy('order')->paginate(15),
-        ])->layout('layouts.app');
+        ])->layout('layouts.admin', ['header' => 'Alumni Reviews']);
     }
 }
