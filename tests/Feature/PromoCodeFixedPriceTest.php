@@ -542,8 +542,14 @@ class PromoCodeFixedPriceTest extends TestCase
             ->get(route('admin.dashboard'))
             ->assertOk()
             ->assertSee('VIP200')
-            ->assertSee('Lashes Artistry Masterclass: 200,000 RWF')
-            ->assertSee('Pro Makeup Artistry Masterclass: 300,000 RWF');
+            ->assertSee('200,000 RWF');
+
+        $this->actingAs($admin)
+            ->get(route('admin.promo-codes'))
+            ->assertOk()
+            ->assertSee('VIP200')
+            ->assertSee('200,000 RWF')
+            ->assertSee('300,000 RWF');
 
         $this->actingAs($admin)
             ->get(route('admin.applications'))

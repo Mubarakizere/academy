@@ -30,16 +30,16 @@ class AdminCourseBookingTest extends TestCase
         $this->actingAs($admin)
             ->get('/admin')
             ->assertOk()
-            ->assertSee('Courses & Tuition Prices', false)
-            ->assertSee('Lashes Artistry Masterclass')
-            ->assertSee('350,000 RWF')
-            ->assertSee('Shown on /apply');
+            ->assertSee('Total Applications')
+            ->assertSee('Applications by Campus')
+            ->assertSee('Payment Status');
 
         $this->actingAs($admin)
             ->get(route('admin.course-prices'))
             ->assertOk()
             ->assertSee('Lashes Artistry Masterclass')
-            ->assertSee('350,000 RWF');
+            ->assertSee('350,000 RWF')
+            ->assertSee('Shown on /apply');
     }
 
     public function test_admin_can_create_edit_and_toggle_booking_course_names_and_prices(): void
